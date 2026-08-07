@@ -1,0 +1,38 @@
+{
+  "name": "jarvis",
+  "version": "0.1.0",
+  "description": "Jarvis — assistente de voz pessoal com orb 3D",
+  "main": "./out/main/index.js",
+  "author": "Miguel Brandão",
+  "license": "MIT",
+  "private": true,
+  "_comment_type": "Sem \"type\": \"module\" de propósito — o main do Electron 43 não expõe named exports ESM do módulo 'electron', e os módulos nativos da fase 1 (onnxruntime-node, uiohook-napi) são CJS. O renderer é bundled pelo Vite e não é afetado.",
+  "scripts": {
+    "dev": "electron-vite dev",
+    "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "build": "npm run typecheck && electron-vite build",
+    "build:mac": "npm run build && electron-builder --mac",
+    "start": "electron-vite preview",
+    "gen:tray": "node scripts/generate-tray-icon.mjs"
+  },
+  "dependencies": {
+    "@electron-toolkit/preload": "^3.0.2",
+    "@electron-toolkit/utils": "^4.0.0",
+    "@react-three/fiber": "^9.7.0",
+    "react": "^19.2.8",
+    "react-dom": "^19.2.8",
+    "three": "^0.185.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.2.0",
+    "@types/react": "^19.2.18",
+    "@types/react-dom": "^19.2.4",
+    "@types/three": "^0.185.4",
+    "@vitejs/plugin-react": "^5.2.0",
+    "electron": "^43.3.0",
+    "electron-builder": "^26.15.3",
+    "electron-vite": "^5.0.0",
+    "typescript": "^7.0.2",
+    "vite": "^7.3.6"
+  }
+}
