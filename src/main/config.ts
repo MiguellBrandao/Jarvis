@@ -15,18 +15,13 @@ export interface JarvisConfig {
     thinking: boolean
   }
   fish: { apiKey: string; referenceId: string; model: string }
-  stt: {
-    /** 'auto' usa o whisper.cpp se estiver instalado, senão o Gemini. */
-    provider: 'auto' | 'whisper.cpp' | 'gemini'
-    /**
-     * Texto que enviesa a descodificação do Whisper.
-     *
-     * Medido em 18 gravações reais: sem ele, "Olá Jarvis, tudo bem?" saía
-     * "Olá, já reviu-se tudo bem." e "Olá!" saía "Ola.". Custa ~10 ms.
-     */
-    prompt: string
-  }
-  /** Código ISO para o STT. 'pt' cobre pt-PT. */
+  /** 'auto' usa o whisper.cpp se estiver instalado, senão o Gemini. */
+  stt: { provider: 'auto' | 'whisper.cpp' | 'gemini' }
+  /**
+   * Código ISO para o STT. 'pt' cobre pt-PT.
+   *
+   * Também decide o prompt do Whisper — ver `sttPromptFor`.
+   */
   language: string
   /** Interromper a resposta quando o utilizador começa a falar por cima. */
   bargeIn: boolean
@@ -80,18 +75,43 @@ Regras:
 - Sê conciso. Duas ou três frases na maioria dos casos.
 - Se não souberes, diz que não sabes.`
 
+/**
+ * Prompt do Whisper, derivado da língua configurada.
+ *
+ * O `prompt` do Whisper é **contexto anterior**, não uma instrução: o modelo
+ * continua o texto que lhe dermos. Por isso a frase é escrita na própria língua
+ * — é o facto de ser português que empurra a descodificação para português,
+ * não o que a frase diz.
+ *
+ * Sem entrada para a língua devolve vazio, e o Whisper fica sem prompt. É o
+ * comportamento seguro: um prompt na língua errada é pior do que nenhum.
+ *
+ * Houve uma versão que também listava vocabulário ("sim, não, ótimo…") e o nome
+ * Jarvis. Medida em 18 gravações reais, essa versão acertava em mais 3 casos —
+ * nomeadamente reconhecia "Jarvis", que sem o prompt sai "já reviu-se". Foi
+ * retirada por opção: o prompt passa a dizer só em que língua se fala.
+ */
+const CONVERSATION_PHRASE: Record<string, string> = {
+  pt: 'Conversa em português de Portugal.',
+  'pt-BR': 'Conversa em português do Brasil.',
+  en: 'A conversation in English.',
+  es: 'Una conversación en español.',
+  fr: 'Une conversation en français.',
+  it: 'Una conversazione in italiano.',
+  de: 'Ein Gespräch auf Deutsch.'
+}
+
+export function sttPromptFor(language: string): string {
+  return CONVERSATION_PHRASE[language] ?? CONVERSATION_PHRASE[language.split('-')[0]!] ?? ''
+}
+
 const DEFAULTS: JarvisConfig = {
   // Atenção: não existe nenhum ID `gemini-3-flash` — o da geração 3 chama-se
   // `gemini-3-flash-preview`. Corre `npm run check:gemini` para ver os IDs que
   // a tua chave alcança.
   gemini: { apiKey: '', model: 'gemini-2.5-flash', thinking: false },
   fish: { apiKey: '', referenceId: '', model: 's2.1-pro-free' },
-  stt: {
-    provider: 'auto',
-    prompt:
-      'Conversa em português de Portugal com um assistente de voz chamado Jarvis. ' +
-      'Respostas curtas: sim, não, ótimo, obrigado, exato, claro, espera, continua.'
-  },
+  stt: { provider: 'auto' },
   language: 'pt',
   bargeIn: true,
   vad: {

@@ -62,11 +62,8 @@ Na primeira execução é criado um `config.json` em
     "thinking": false   // ligar triplica o tempo até à primeira palavra
   },
   "fish": { "apiKey": "…", "referenceId": "…", "model": "s2.1-pro-free" },
-  "stt": {
-    "provider": "auto",  // auto | whisper.cpp | gemini
-    "prompt": "…"        // enviesa o whisper para o vocabulário certo
-  },
-  "language": "pt",
+  "stt": { "provider": "auto" },  // auto | whisper.cpp | gemini
+  "language": "pt",               // também decide o prompt do whisper
   "bargeIn": true,
   "vad": {
     "redemptionMs": 250,      // silêncio antes de dar a frase por terminada

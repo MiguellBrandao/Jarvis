@@ -84,9 +84,14 @@ Todas foram medidas contra gravações reais, não contra áudio sintético.
 | **Bloom no `EffectComposer`** | Com fundo transparente devolve um retângulo preto. O halo é um `radial-gradient` em CSS |
 | **Wake word e palmas** | Descartado pelo utilizador. Exigia o microfone sempre aberto |
 
-O prompt do whisper é contexto, não instrução: ajuda o `turbo` mas é o que faz
-o `large-v3` alucinar. Se algum dia se trocar de modelo, **re-testar o prompt**
-em vez de o herdar.
+O prompt do whisper é contexto, não instrução — o modelo continua o texto que
+lhe damos. Ajuda o `turbo` mas é o que faz o `large-v3` alucinar. Se algum dia
+se trocar de modelo, **re-testar o prompt** em vez de o herdar.
+
+Hoje o prompt é derivado da língua (`sttPromptFor`) e diz apenas em que língua
+se fala. Uma versão anterior listava vocabulário e o nome "Jarvis", e media 3
+acertos a mais em 18 gravações — sobretudo o próprio nome, que sem ele sai "já
+reviu-se". Foi retirada por opção do utilizador, não por não funcionar.
 
 ## Convenções
 

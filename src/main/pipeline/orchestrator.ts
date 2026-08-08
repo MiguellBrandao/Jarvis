@@ -1,6 +1,6 @@
 import type { OrbState } from '../../shared/orb.js'
 import type { AudioConfig, ConfigStatus, PipelineEvent } from '../../shared/pipeline.js'
-import { loadConfig, SYSTEM_PROMPT } from '../config.js'
+import { loadConfig, sttPromptFor, SYSTEM_PROMPT } from '../config.js'
 import { streamGenerate, type GeminiTurn } from '../services/gemini.js'
 import { createSttProvider, isWhisperInstalled } from '../services/stt.js'
 import { createTtsProvider } from '../services/tts.js'
@@ -103,7 +103,7 @@ export class Orchestrator {
     const abort = new AbortController()
     mark(`prefetch:${id}`)
 
-    const promise = stt.transcribe(wav, config.language, config.stt.prompt, abort.signal)
+    const promise = stt.transcribe(wav, config.language, sttPromptFor(config.language), abort.signal)
     // Sem isto, uma rejeição de um prefetch descartado subia como unhandled.
     promise.catch(() => {})
 
@@ -235,7 +235,7 @@ export class Orchestrator {
           ` → ${JSON.stringify(transcript)}`
       )
     } else {
-      transcript = await stt.transcribe(wav, config.language, config.stt.prompt, signal)
+      transcript = await stt.transcribe(wav, config.language, sttPromptFor(config.language), signal)
       log(`turno ${turnId}: stt ${since('stt')}ms → ${JSON.stringify(transcript)}`)
     }
     if (signal.aborted) return
