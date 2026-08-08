@@ -47,6 +47,15 @@ const api = {
     ipcRenderer.send('pipeline:utterance', wav, prefetchId)
   },
 
+  /**
+   * Áudio ouvido com o orb escondido. Vai por um canal próprio: é transcrito
+   * localmente só para procurar a palavra de ativação e nunca chega ao Gemini
+   * nem ao TTS.
+   */
+  sendWakeUtterance: (wav: Uint8Array): void => {
+    ipcRenderer.send('pipeline:wake-utterance', wav)
+  },
+
   /** O silêncio começou: adianta a transcrição sem esperar pela confirmação. */
   prefetchStt: (id: number, wav: Uint8Array): void => {
     ipcRenderer.send('pipeline:prefetch', id, wav)

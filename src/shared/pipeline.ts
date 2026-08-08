@@ -49,6 +49,11 @@ export interface AudioConfig {
   positiveThreshold: number
   negativeThreshold: number
   minSpeechMs: number
+  /**
+   * Continuar a ouvir com o orb escondido, à espera da palavra de ativação.
+   * O áudio vai por um canal próprio e nunca chega ao Gemini nem ao TTS.
+   */
+  wakeEnabled: boolean
 }
 
 /** Estado da configuração, para o renderer poder avisar o que falta. */

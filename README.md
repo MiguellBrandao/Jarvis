@@ -30,6 +30,8 @@ O que já existe:
   começa a ser dita, com a tua transcrição por cima
 - **Erros ditos em voz alta**: uma chave em falta é anunciada, não fica só a
   piscar no ecrã
+- **Ativação por voz**: com o orb escondido, dizer "Jarvis" abre-o. A pergunta
+  dita na mesma respiração é respondida sem precisar de repetir
 - Orb ligado a `AnalyserNode` reais — mexe-se com a tua voz e com a resposta
 
 ## Arrancar
@@ -56,9 +58,31 @@ Na primeira execução é criado um `config.json` em
   "fish":   { "apiKey": "…", "referenceId": "…", "model": "s2.1-pro-free" },
   "stt":    { "provider": "auto" },   // auto | whisper.cpp | gemini
   "language": "pt",
-  "bargeIn": true
+  "bargeIn": true,
+  "wake":   { "enabled": true, "word": "jarvis", "maxUtteranceMs": 3000 }
 }
 ```
+
+### Ativação por voz
+
+Com o orb escondido, dizer **"Jarvis"** abre-o. Se disseres a pergunta na mesma
+respiração — *"Jarvis, que horas são?"* — ela é respondida logo, sem precisares
+de repetir.
+
+**Exige o whisper.cpp instalado**, e desliga-se sozinha se não estiver. Ouvir à
+espera de uma palavra com o Gemini como STT significaria mandar tudo o que dizes
+ao dia inteiro para a Google — o oposto do que se pretende. Com o whisper, a
+transcrição é local e o resultado só serve para responder *"disseram a palavra?
+sim ou não"*; se não disseram, o áudio é deitado fora sem sair da máquina.
+
+Frases acima de `maxUtteranceMs` nem chegam a ser transcritas: uma ativação é
+curta, e este limite é o que impede o whisper de correr sobre conversas
+inteiras.
+
+**O microfone fica aberto sempre** enquanto isto estiver ligado, e portanto o
+ponto laranja do macOS fica permanentemente na menu bar. Não há como contornar
+isso. Para desligar, põe `wake.enabled` a `false` — o orb passa a abrir só com
+`⌥Space`.
 
 Em alternativa, um `.env` na raiz do projeto (ver [`.env.example`](.env.example)):
 

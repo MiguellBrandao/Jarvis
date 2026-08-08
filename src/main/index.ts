@@ -80,6 +80,15 @@ function main(): void {
     })
 
     const tray = createTray()
+    // A palavra de ativação foi ouvida: mostra o orb e, se veio uma pergunta
+    // agarrada, responde-lhe sem esperar que a repitas.
+    orchestrator.onWake = (command) => {
+      showOrb(command ? 'thinking' : 'listening')
+      refreshTrayMenu()
+      syncEscapeWithWindow()
+      if (command) void orchestrator.handleCommand(command)
+    }
+
     registerShortcuts({
       onVisibilityChange: (visible) => {
         // Esconder o orb a meio de uma resposta cala o Jarvis.
@@ -161,6 +170,11 @@ function registerIpc(orchestrator: Orchestrator): void {
     const wav = asBytes(payload)
     if (!wav || typeof id !== 'number') return
     orchestrator.startPrefetch(id, wav)
+  })
+
+  ipcMain.on('pipeline:wake-utterance', (_event, payload: unknown) => {
+    const wav = asBytes(payload)
+    if (wav) void orchestrator.handleWakeUtterance(wav)
   })
 
   ipcMain.on('pipeline:discard-prefetch', () => orchestrator.discardPrefetch())

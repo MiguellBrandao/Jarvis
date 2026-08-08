@@ -6,9 +6,11 @@ import { createSttProvider, isWhisperInstalled } from '../services/stt.js'
 import { createTtsProvider } from '../services/tts.js'
 import { SpokenError, speechFor } from '../errors.js'
 import { log, logError, mark, since } from '../log.js'
+import { wavSeconds } from '../services/audioWindow.js'
 import { isCaptureMode } from '../devCapture.js'
 import { isSelfTestMode } from '../devSelfTest.js'
 import { SentenceChunker } from './sentenceChunker.js'
+import { matchWakeWord } from './wakeWord.js'
 
 /** Quantos turnos de conversa manter no contexto. */
 const HISTORY_TURNS = 12
@@ -61,9 +63,56 @@ export class Orchestrator {
       prefetchStt: vad.prefetchStt,
       positiveThreshold: vad.positiveThreshold,
       negativeThreshold: vad.negativeThreshold,
-      minSpeechMs: vad.minSpeechMs
+      minSpeechMs: vad.minSpeechMs,
+      wakeEnabled: this.wakeAvailable()
     }
   }
+
+  /**
+   * A ativação por voz exige transcrição local.
+   *
+   * Com o Gemini como STT, ouvir escondido passaria a mandar tudo o que dizes
+   * ao dia inteiro para a Google à espera de uma palavra — o oposto do que se
+   * pretende. Nesse caso fica desligada, sem discussão.
+   */
+  private wakeAvailable(): boolean {
+    const config = loadConfig()
+    if (!config.wake.enabled || !config.wake.word) return false
+    return createSttProvider(config)?.name === 'whisper.cpp'
+  }
+
+  /**
+   * Áudio ouvido com o orb escondido. Transcreve-se localmente só para saber se
+   * foi dita a palavra de ativação; se não foi, é deitado fora sem sair daqui.
+   */
+  async handleWakeUtterance(wav: Uint8Array): Promise<void> {
+    if (!this.wakeAvailable()) return
+
+    const config = loadConfig()
+    const seconds = wavSeconds(wav)
+    if (seconds * 1000 > config.wake.maxUtteranceMs) return
+
+    const stt = createSttProvider(config)
+    if (!stt) return
+
+    let heard: string
+    try {
+      mark('wake')
+      heard = await stt.transcribe(wav, config.language, config.stt.prompt, AbortSignal.timeout(10_000))
+    } catch (error) {
+      logError('ativação por voz falhou:', error)
+      return
+    }
+
+    const match = matchWakeWord(heard, config.wake.word)
+    if (!match) return
+
+    log(`ativação em ${since('wake')}ms: ${JSON.stringify(heard)}`)
+    this.onWake?.(match.rest)
+  }
+
+  /** Ligado pelo main para mostrar o orb quando a palavra é reconhecida. */
+  onWake: ((command: string) => void) | null = null
 
   /**
    * Prepara o STT antes de haver frases para transcrever. Chamado quando o
@@ -180,6 +229,32 @@ export class Orchestrator {
     }
   }
 
+  /** Responde a um comando que veio agarrado à palavra de ativação. */
+  async handleCommand(text: string): Promise<void> {
+    if (this.abort) this.cancel()
+
+    const turnId = ++this.turnId
+    const controller = new AbortController()
+    this.abort = controller
+    this.emittedAudio = false
+    mark('turno')
+
+    this.setState('thinking')
+    log(`turno ${turnId}: por ativação → ${JSON.stringify(text)}`)
+
+    try {
+      await this.respondTo(text, turnId, controller.signal)
+    } catch (error) {
+      if (controller.signal.aborted) return
+      this.fail(error)
+    } finally {
+      if (this.abort === controller) {
+        this.abort = null
+        if (this.state !== 'error' && !this.emittedAudio) this.setState('idle')
+      }
+    }
+  }
+
   /** Chamado pelo renderer quando a fila de reprodução esvazia. */
   notifyPlaybackFinished(): void {
     if (this.state === 'speaking') this.setState('idle')
@@ -246,6 +321,20 @@ export class Orchestrator {
       this.setState('idle')
       return
     }
+    await this.respondTo(transcript, turnId, signal)
+  }
+
+  /**
+   * Gera e diz a resposta a um texto já transcrito.
+   *
+   * Separado do `runTurn` porque uma ativação por voz pode trazer a pergunta
+   * agarrada — "Jarvis, que horas são?" — e nessa altura o áudio já foi
+   * transcrito uma vez. Transcrevê-lo outra vez era pagar duas vezes o mesmo.
+   */
+  private async respondTo(transcript: string, turnId: number, signal: AbortSignal): Promise<void> {
+    const config = loadConfig()
+    const tts = createTtsProvider(config)
+
     this.emit({ type: 'transcript', text: transcript })
 
     // --- pensar, e sintetizar à medida que as frases fecham ---
