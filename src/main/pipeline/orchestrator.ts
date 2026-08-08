@@ -1,6 +1,7 @@
 import type { OrbState } from '../../shared/orb.js'
 import type { AudioConfig, ConfigStatus, PipelineEvent } from '../../shared/pipeline.js'
-import { loadConfig, sttPromptFor, systemPromptFor } from '../config.js'
+import { loadConfig } from '../config.js'
+import { sttPromptFor, systemPromptFor } from '../prompts.js'
 import { streamGenerate, type GeminiTurn } from '../services/gemini.js'
 import { createSttProvider, isWhisperInstalled } from '../services/stt.js'
 import { createTtsProvider } from '../services/tts.js'

@@ -58,8 +58,8 @@ do módulo `electron`. Main e preload compilam para CJS.
 
 **O runner de testes do Node faz type stripping**, que não resolve imports com
 extensão `.js` nem suporta parameter properties no construtor. Lógica testável
-vive em módulos sem dependências (`sentenceChunker`, `sse`, `audioWindow`), e os
-testes importam com `./x.ts`.
+vive em módulos sem dependências (`sentenceChunker`, `sse`, `audioWindow`,
+`prompts`), e os testes importam com `./x.ts`.
 
 **O React Three Fiber fixa a largura e a altura do canvas em pixels**, o que
 anula `right`/`bottom`. Um `inset` no `.orb-canvas` vira translação, não recuo —
@@ -89,9 +89,14 @@ lhe damos. Ajuda o `turbo` mas é o que faz o `large-v3` alucinar. Se algum dia
 se trocar de modelo, **re-testar o prompt** em vez de o herdar.
 
 O system prompt e o prompt do STT derivam ambos de `config.language`, a partir
-do mapa `LANGUAGES` em `config.ts` — acrescentar uma língua é acrescentar uma
+do mapa `LANGUAGES` em `prompts.ts` — acrescentar uma língua é acrescentar uma
 entrada. O system prompt é construído a cada turno porque leva **a data e a hora
 do momento**: sem isso o modelo inventa a hora com toda a convicção.
+
+**O tom afina-se com exemplos, não com adjetivos.** Pedir "parcimónia" no
+tratamento por "senhor" fazia-o desaparecer; pedir "na maioria das respostas"
+punha-o em todas. O que mexe a agulha é dar a frequência em números e mostrar
+exemplos na proporção pretendida.
 
 Hoje o prompt do STT é derivado da língua (`sttPromptFor`) e diz apenas em que língua
 se fala. Uma versão anterior listava vocabulário e o nome "Jarvis", e media 3
