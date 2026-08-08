@@ -16,15 +16,20 @@ export type PipelineEvent =
   | { type: 'state'; state: OrbState }
   /** O que o utilizador disse, já transcrito. */
   | { type: 'transcript'; text: string }
-  /** Pedaço de texto da resposta, à medida que o LLM o vai gerando. */
-  | { type: 'reply-delta'; text: string }
-  /** Resposta completa — o texto acima já foi todo entregue. */
+  /**
+   * Resposta completa em texto. **Só é emitida quando o turno não produziu
+   * áudio** — sem TTS, é a única forma de ver o que ele respondeu. Havendo voz,
+   * a legenda vem frase a frase com os eventos `audio`.
+   */
   | { type: 'reply-done'; text: string }
   /**
-   * Áudio de uma frase. `index` mantém a ordem de reprodução mesmo que as
-   * sínteses terminem fora de ordem.
+   * Áudio de uma frase, com o texto que lhe corresponde. `index` mantém a ordem
+   * de reprodução mesmo que as sínteses terminem fora de ordem.
+   *
+   * O texto viaja com o áudio de propósito: a legenda só deve aparecer quando
+   * a frase começa mesmo a ser dita, não quando o modelo a escreveu.
    */
-  | { type: 'audio'; index: number; turnId: number; data: Uint8Array }
+  | { type: 'audio'; index: number; turnId: number; data: Uint8Array; text: string }
   /** Não há mais áudio a caminho para este turno. */
   | { type: 'audio-done'; turnId: number }
   /** Cancelar tudo o que estiver na fila (barge-in ou erro). */
@@ -33,6 +38,12 @@ export type PipelineEvent =
 
 /** Definições do microfone que o renderer precisa de conhecer. */
 export interface AudioConfig {
+  /**
+   * Falso nos modos de captura e de self-test, que injetam áudio por conta
+   * própria. Com o microfone vivo, o som da sala e a própria resposta do Jarvis
+   * entravam pelo pipeline e produziam turnos fantasma no meio das medições.
+   */
+  micEnabled: boolean
   redemptionMs: number
   prefetchStt: boolean
   positiveThreshold: number

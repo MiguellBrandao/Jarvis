@@ -29,6 +29,12 @@ export function useJarvis(): JarvisSession {
   const [micReady, setMicReady] = useState(false)
 
   const levels = useMemo(() => new AnalyserLevelSource(), [])
+  /**
+   * A resposta vai sendo montada frase a frase. Vive numa ref, e não dentro do
+   * updater do estado, porque acumular lá dentro não é idempotente: o React
+   * invoca os updaters duas vezes em StrictMode e o texto saía duplicado.
+   */
+  const replyRef = useRef('')
   const mic = useRef<Microphone | null>(null)
   const playback = useRef<PlaybackQueue | null>(null)
   const starting = useRef(false)
@@ -62,10 +68,17 @@ export function useJarvis(): JarvisSession {
   }, [levels])
 
   useEffect(() => {
-    const queue = new PlaybackQueue(() => {
-      window.jarvis.playbackFinished()
-      apply('idle')
-    })
+    const queue = new PlaybackQueue(
+      // A legenda acompanha a voz: cada frase aparece quando começa a ser dita.
+      (text) => {
+        replyRef.current = replyRef.current ? `${replyRef.current} ${text}` : text
+        setConversation((c) => ({ ...c, reply: replyRef.current }))
+      },
+      () => {
+        window.jarvis.playbackFinished()
+        apply('idle')
+      }
+    )
     playback.current = queue
     levels.setPlayback(queue.analyser)
 
@@ -76,18 +89,23 @@ export function useJarvis(): JarvisSession {
           break
 
         case 'transcript':
+          replyRef.current = ''
           setConversation({ transcript: event.text, reply: '' })
           setError(null)
           break
 
-        case 'reply-delta':
-          setConversation((c) => ({ ...c, reply: c.reply + event.text }))
+        case 'audio':
+          void queue
+            .enqueue(event.turnId, event.index, event.data, event.text)
+            .catch((e: unknown) => {
+              setError(e instanceof Error ? e.message : String(e))
+            })
           break
 
-        case 'audio':
-          void queue.enqueue(event.turnId, event.index, event.data).catch((e: unknown) => {
-            setError(e instanceof Error ? e.message : String(e))
-          })
+        case 'reply-done':
+          // Só chega quando não houve voz — ver o comentário no tipo do evento.
+          replyRef.current = event.text
+          setConversation((c) => ({ ...c, reply: event.text }))
           break
 
         case 'audio-done':
@@ -96,6 +114,7 @@ export function useJarvis(): JarvisSession {
 
         case 'abort':
           queue.reset()
+          replyRef.current = ''
           break
 
         case 'error':
@@ -114,6 +133,11 @@ export function useJarvis(): JarvisSession {
         await playback.current?.resume()
 
         const audio = await window.jarvis.getAudioConfig()
+        if (!audio.micEnabled) {
+          // Modo de captura: não há microfone, e portanto nada por que esperar.
+          setMicReady(true)
+          return
+        }
 
         mic.current = await startMicrophone(
           {

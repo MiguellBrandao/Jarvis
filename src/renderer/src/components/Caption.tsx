@@ -7,19 +7,30 @@ interface CaptionProps {
 }
 
 /**
- * A "pill" por baixo do orb. Mostra o que o utilizador disse enquanto o Jarvis
- * pensa, e a resposta à medida que ela é gerada.
+ * Legenda por baixo do orb: o que disseste, e o que ele está a dizer.
+ *
+ * As duas linhas coexistem de propósito — ver a transcrição ao lado da resposta
+ * é a única forma de perceber se ele respondeu mal por não ter percebido a
+ * pergunta ou por ter percebido e respondido mal.
+ *
+ * A resposta é montada frase a frase pela fila de reprodução, no instante em
+ * que cada uma começa a ser dita.
  */
 export function Caption({ state, transcript, reply }: CaptionProps): React.JSX.Element | null {
   if (state === 'listening') {
-    return <div className="caption caption--user">a ouvir…</div>
+    return (
+      <div className="caption">
+        <p className="caption__line caption__line--user caption__line--pending">a ouvir…</p>
+      </div>
+    )
   }
 
-  // Durante a fala mostramos a resposta; a pensar, mostramos o que foi ouvido.
-  const text = state === 'speaking' || reply ? reply : transcript
-  if (!text) return null
+  if (!transcript && !reply) return null
 
   return (
-    <div className={`caption caption--${reply ? 'jarvis' : 'user'}`}>{text}</div>
+    <div className="caption">
+      {transcript && <p className="caption__line caption__line--user">{transcript}</p>}
+      {reply && <p className="caption__line caption__line--jarvis">{reply}</p>}
+    </div>
   )
 }

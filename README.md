@@ -26,6 +26,10 @@ O que já existe:
   escreve a segunda. É o que torna a latência suportável
 - **Fish Audio** para a voz, com fila de reprodução reordenada por índice
 - **Barge-in**: falar por cima do Jarvis cala-o e começa um turno novo
+- **Legenda sincronizada com a voz**: cada frase aparece no instante em que
+  começa a ser dita, com a tua transcrição por cima
+- **Erros ditos em voz alta**: uma chave em falta é anunciada, não fica só a
+  piscar no ecrã
 - Orb ligado a `AnalyserNode` reais — mexe-se com a tua voz e com a resposta
 
 ## Arrancar

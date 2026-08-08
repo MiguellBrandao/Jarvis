@@ -36,26 +36,30 @@ export function OrbCanvas({ state, levels }: OrbCanvasProps): React.JSX.Element 
     () => ({
       background: `radial-gradient(circle at 50% 50%,
         rgba(${theme.glow}, ${theme.glowStrength}) 0%,
-        rgba(${theme.glow}, ${theme.glowStrength * 0.35}) 32%,
-        rgba(${theme.glow}, 0) 68%)`
+        rgba(${theme.glow}, ${theme.glowStrength * 0.32}) 30%,
+        rgba(${theme.glow}, 0) 62%)`
     }),
     [theme]
   )
 
+  // O halo e o canvas são irmãos de propósito. Aninhado, o halo herdava o
+  // tamanho do canvas e deixava de haver brilho à volta da esfera.
   return (
-    <div className="orb-stage">
+    <>
       <div className="orb-glow" style={glowStyle} />
-      <Canvas
-        className="orb-canvas"
-        frameloop={idle ? 'demand' : 'always'}
-        dpr={[1, 2]}
-        camera={{ position: [0, 0, 3.05], fov: 45 }}
-        gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}
-        onCreated={({ gl }) => gl.setClearAlpha(0)}
+      <div className="orb-stage">
+        <Canvas
+          className="orb-canvas"
+          frameloop={idle ? 'demand' : 'always'}
+          dpr={[1, 2]}
+          camera={{ position: [0, 0, 3.05], fov: 45 }}
+          gl={{ alpha: true, antialias: true, powerPreference: 'low-power' }}
+          onCreated={({ gl }) => gl.setClearAlpha(0)}
       >
-        {idle && <IdleTicker />}
-        <Orb state={state} levels={levels} />
-      </Canvas>
-    </div>
+          {idle && <IdleTicker />}
+          <Orb state={state} levels={levels} />
+        </Canvas>
+      </div>
+    </>
   )
 }

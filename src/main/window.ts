@@ -4,11 +4,11 @@ import { is } from '@electron-toolkit/utils'
 import type { OrbState } from '../shared/orb.js'
 
 /**
- * Dimensões da janela HUD. Inclui espaço para o orb, a legenda por baixo
- * e o painel de debug da fase 0.
+ * Dimensões da janela HUD: o orb ao centro, a legenda por baixo, e o aviso de
+ * configuração ancorado ao fundo sem lhes tocar.
  */
 const WIDTH = 460
-const HEIGHT = 560
+const HEIGHT = 620
 
 /** Distância ao fundo do ecrã, em px. */
 const BOTTOM_MARGIN = 72

@@ -9,14 +9,22 @@ export class PlaybackQueue {
   private readonly context: AudioContext
   readonly analyser: AnalyserNode
 
-  private readonly ready = new Map<number, AudioBuffer>()
+  private readonly ready = new Map<number, { buffer: AudioBuffer; text: string }>()
   private next = 0
   private playing: AudioBufferSourceNode | null = null
   private turnId = -1
   /** O main já disse que não vem mais áudio para este turno. */
   private complete = false
 
-  constructor(private readonly onDrained: () => void) {
+  /**
+   * @param onSentence chamado no instante em que uma frase começa a ser dita —
+   *   é assim que a legenda fica em sincronia com a voz em vez de aparecer
+   *   quando o modelo escreveu o texto.
+   */
+  constructor(
+    private readonly onSentence: (text: string) => void,
+    private readonly onDrained: () => void
+  ) {
     this.context = new AudioContext()
     this.analyser = this.context.createAnalyser()
     this.analyser.fftSize = 2048
@@ -29,7 +37,7 @@ export class PlaybackQueue {
     if (this.context.state === 'suspended') await this.context.resume()
   }
 
-  async enqueue(turnId: number, index: number, mp3: Uint8Array): Promise<void> {
+  async enqueue(turnId: number, index: number, mp3: Uint8Array, text: string): Promise<void> {
     if (turnId !== this.turnId) {
       // Turno novo: descarta o que sobrou do anterior.
       this.reset()
@@ -41,7 +49,7 @@ export class PlaybackQueue {
     const bytes = mp3.slice().buffer as ArrayBuffer
     const buffer = await this.context.decodeAudioData(bytes)
 
-    this.ready.set(index, buffer)
+    this.ready.set(index, { buffer, text })
     this.pump()
   }
 
@@ -63,14 +71,14 @@ export class PlaybackQueue {
   private pump(): void {
     if (this.playing) return
 
-    const buffer = this.ready.get(this.next)
-    if (!buffer) return
+    const entry = this.ready.get(this.next)
+    if (!entry) return
 
     this.ready.delete(this.next)
     this.next++
 
     const source = this.context.createBufferSource()
-    source.buffer = buffer
+    source.buffer = entry.buffer
     source.connect(this.analyser)
     source.onended = () => {
       if (this.playing !== source) return
@@ -81,6 +89,7 @@ export class PlaybackQueue {
 
     this.playing = source
     source.start()
+    this.onSentence(entry.text)
   }
 
   private checkDrained(): void {

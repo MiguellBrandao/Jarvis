@@ -1,3 +1,4 @@
+import { SpokenError } from '../errors.js'
 import { log } from '../log.js'
 import { SseParser } from './sse.js'
 
@@ -44,14 +45,18 @@ function collectText(payload: GeminiResponse): string {
 async function failure(response: Response, model: string): Promise<Error> {
   const body = await response.text().catch(() => '')
   if (response.status === 404) {
-    return new Error(
+    return new SpokenError(
       `O modelo "${model}" não existe ou não está disponível para esta chave. ` +
         `Corre \`npm run check:gemini\` para ver a lista real — os IDs não são ` +
-        `óbvios (a geração 3 é "gemini-3-flash-preview", não "gemini-3-flash").`
+        `óbvios (a geração 3 é "gemini-3-flash-preview", não "gemini-3-flash").`,
+      `O modelo ${model} não existe. Corre o comando check gemini para veres quais é que a tua chave alcança.`
     )
   }
   if (response.status === 429) {
-    return new Error('Limite de pedidos do Gemini atingido (free tier: ~5–15/min).')
+    return new SpokenError(
+      'Limite de pedidos do Gemini atingido (free tier: ~5–15/min).',
+      'Atingi o limite de pedidos do Gemini. Espera um bocado e tenta outra vez.'
+    )
   }
   if (response.status === 400 || response.status === 403) {
     if (body.includes('thinking') || body.includes('thinkingConfig')) {
@@ -59,7 +64,10 @@ async function failure(response: Response, model: string): Promise<Error> {
         `O modelo "${model}" não aceita thinkingConfig. Põe gemini.thinking a true na config. ${body}`
       )
     }
-    return new Error(`Gemini recusou o pedido (${response.status}). Verifica a API key. ${body}`)
+    return new SpokenError(
+      `Gemini recusou o pedido (${response.status}). Verifica a API key. ${body}`,
+      'O Gemini recusou o pedido. Verifica a chave de API na configuração.'
+    )
   }
   return new Error(`Gemini devolveu ${response.status}. ${body}`)
 }

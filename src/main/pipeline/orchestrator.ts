@@ -4,7 +4,10 @@ import { loadConfig } from '../config.js'
 import { streamGenerate, type GeminiTurn } from '../services/gemini.js'
 import { createSttProvider, isWhisperInstalled } from '../services/stt.js'
 import { createTtsProvider } from '../services/tts.js'
+import { SpokenError, speechFor } from '../errors.js'
 import { log, logError, mark, since } from '../log.js'
+import { isCaptureMode } from '../devCapture.js'
+import { isSelfTestMode } from '../devSelfTest.js'
 import { SentenceChunker } from './sentenceChunker.js'
 
 /** Quantos turnos de conversa manter no contexto. */
@@ -41,6 +44,8 @@ export class Orchestrator {
   private pendingPrefetch: { id: number; promise: Promise<string> } | null = null
 
   private warmedUp = false
+  private lastSpokenError = ''
+  private lastSpokenErrorAt = 0
 
   constructor(private readonly emit: Emit) {}
 
@@ -51,6 +56,7 @@ export class Orchestrator {
   audioConfig(): AudioConfig {
     const { vad } = loadConfig()
     return {
+      micEnabled: !isCaptureMode() && !isSelfTestMode(),
       redemptionMs: vad.redemptionMs,
       prefetchStt: vad.prefetchStt,
       positiveThreshold: vad.positiveThreshold,
@@ -184,13 +190,19 @@ export class Orchestrator {
 
     const stt = createSttProvider(config)
     if (!stt) {
-      throw new Error(
+      throw new SpokenError(
         isWhisperInstalled()
           ? 'Nenhum STT disponível.'
-          : 'Sem STT: instala o whisper.cpp (`npm run setup:whisper`) ou define a API key do Gemini.'
+          : 'Sem STT: instala o whisper.cpp (`npm run setup:whisper`) ou define a API key do Gemini.',
+        'Não tenho como te transcrever. Falta instalar o reconhecimento de voz, ou a chave do Gemini.'
       )
     }
-    if (!config.gemini.apiKey) throw new Error('Falta a API key do Gemini.')
+    if (!config.gemini.apiKey) {
+      throw new SpokenError(
+        'Falta a API key do Gemini.',
+        'Falta a chave do Gemini. Abre a configuração no menu da barra e adiciona-a.'
+      )
+    }
 
     const tts = createTtsProvider(config)
     if (!tts) {
@@ -270,7 +282,7 @@ export class Orchestrator {
         this.setState('speaking')
       }
       this.emittedAudio = true
-      this.emit({ type: 'audio', index: position, turnId, data: audio })
+      this.emit({ type: 'audio', index: position, turnId, data: audio, text: sentence })
     }
 
     mark('llm')
@@ -284,7 +296,6 @@ export class Orchestrator {
     })) {
       if (!reply) log(`turno ${turnId}: llm primeiro delta ${since('llm')}ms`)
       reply += delta
-      this.emit({ type: 'reply-delta', text: delta })
       for (const sentence of chunker.push(delta)) pending.push(speak(sentence))
     }
 
@@ -295,7 +306,10 @@ export class Orchestrator {
     if (signal.aborted) return
 
     this.history.push({ role: 'model', parts: [{ text: reply }] })
-    this.emit({ type: 'reply-done', text: reply })
+    // Só quando não houve voz. Com áudio, a legenda é montada frase a frase à
+    // medida que cada uma toca — mandar aqui o texto completo era uma corrida
+    // contra a reprodução, e a resposta saía com frases repetidas.
+    if (!this.emittedAudio) this.emit({ type: 'reply-done', text: reply })
     this.emit({ type: 'audio-done', turnId })
     log(`turno ${turnId}: concluído em ${since('turno')}ms`)
   }
@@ -306,6 +320,40 @@ export class Orchestrator {
     if (error instanceof Error && error.stack) logError(error.stack)
     this.setState('error')
     this.emit({ type: 'error', message, fatal: false })
+
+    const speech = speechFor(error)
+    if (speech) void this.speakError(speech)
+  }
+
+  /**
+   * Diz o erro em voz alta.
+   *
+   * Não é o mesmo caminho que uma resposta normal: usa um turno próprio, para
+   * não se misturar com o que estava a ser dito, e não entra no histórico da
+   * conversa. Se o TTS for justamente o que está avariado, fica só o texto na
+   * HUD — não há nada a fazer quanto a isso.
+   */
+  private async speakError(speech: string): Promise<void> {
+    // Repetir o mesmo aviso a cada tentativa seria mais irritante do que útil.
+    if (this.lastSpokenError === speech && Date.now() - this.lastSpokenErrorAt < 60_000) return
+
+    const tts = createTtsProvider(loadConfig())
+    if (!tts) return
+
+    this.lastSpokenError = speech
+    this.lastSpokenErrorAt = Date.now()
+
+    try {
+      const audio = await tts.synthesize(speech, AbortSignal.timeout(15_000))
+      log(`erro dito em voz alta: ${JSON.stringify(speech)}`)
+      const turnId = ++this.turnId
+      this.setState('speaking')
+      this.emittedAudio = true
+      this.emit({ type: 'audio', index: 0, turnId, data: audio, text: speech })
+      this.emit({ type: 'audio-done', turnId })
+    } catch (error) {
+      logError('não consegui dizer o erro em voz alta:', error)
+    }
   }
 
   private setState(state: OrbState): void {

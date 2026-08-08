@@ -39,11 +39,16 @@ export function isolateSelfTestInstance(): void {
 
 let finish: ((ok: boolean) => void) | null = null
 
-/** Encaminha os eventos do orquestrador para o self-test decidir quando parar. */
+/**
+ * Encaminha os eventos do orquestrador para o self-test decidir quando parar.
+ *
+ * Qualquer erro é falha, mesmo os que produzem áudio: um aviso dito em voz alta
+ * também emite `audio-done`, e sem isto um turno que rebentou passava por bom.
+ */
 export function observeSelfTest(event: PipelineEvent): void {
   if (!finish) return
-  if (event.type === 'audio-done') finish(true)
-  if (event.type === 'error' && event.fatal) finish(false)
+  if (event.type === 'error') finish(false)
+  else if (event.type === 'audio-done') finish(true)
 }
 
 export async function runSelfTest(
@@ -104,6 +109,20 @@ export async function runSelfTest(
     ok = await done
     finish = null
 
+    if (ok) {
+      // O `audio-done` diz que o main entregou os bytes, não que a reprodução
+      // começou — a descodificação ainda leva uns milissegundos.
+      await new Promise((r) => setTimeout(r, 600))
+
+      // A legenda é montada pela fila de reprodução, no instante em que cada
+      // frase começa a ser dita. Lê-la do DOM prova esse caminho — o texto só
+      // lá está se o áudio chegou mesmo a tocar.
+      const caption = await win.webContents.executeJavaScript(
+        `[...document.querySelectorAll('.caption__line')].map((n) => n.textContent).join(' | ')`
+      )
+      log(`legenda: ${JSON.stringify(caption)}`)
+    }
+
     // Deixa a reprodução acabar antes do turno seguinte, senão o barge-in
     // cancelava o turno anterior e as medições ficavam sem sentido.
     if (ok && run < RUNS) await new Promise((r) => setTimeout(r, 1500))
@@ -111,6 +130,7 @@ export async function runSelfTest(
 
   log(ok ? 'self-test: pipeline completo ✓' : 'self-test: FALHOU (ver acima) ✗')
 
-  // Dá tempo aos últimos logs antes de sair.
-  setTimeout(() => app.exit(ok ? 0 : 1), 250)
+  // Em caso de erro, o Jarvis ainda está a sintetizar o aviso falado; sair já
+  // cortava-o a meio e escondia se ele chegou sequer a ser dito.
+  setTimeout(() => app.exit(ok ? 0 : 1), ok ? 250 : 3000)
 }
