@@ -88,7 +88,12 @@ O prompt do whisper é contexto, não instrução — o modelo continua o texto 
 lhe damos. Ajuda o `turbo` mas é o que faz o `large-v3` alucinar. Se algum dia
 se trocar de modelo, **re-testar o prompt** em vez de o herdar.
 
-Hoje o prompt é derivado da língua (`sttPromptFor`) e diz apenas em que língua
+O system prompt e o prompt do STT derivam ambos de `config.language`, a partir
+do mapa `LANGUAGES` em `config.ts` — acrescentar uma língua é acrescentar uma
+entrada. O system prompt é construído a cada turno porque leva **a data e a hora
+do momento**: sem isso o modelo inventa a hora com toda a convicção.
+
+Hoje o prompt do STT é derivado da língua (`sttPromptFor`) e diz apenas em que língua
 se fala. Uma versão anterior listava vocabulário e o nome "Jarvis", e media 3
 acertos a mais em 18 gravações — sobretudo o próprio nome, que sem ele sai "já
 reviu-se". Foi retirada por opção do utilizador, não por não funcionar.

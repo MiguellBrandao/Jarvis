@@ -85,11 +85,14 @@ export class SentenceChunker {
       // "1." ou "3." não são frases — são numeração ou um decimal a meio.
       if (!/\p{L}/u.test(trimmed)) continue
 
-      if (char === '.') {
+      // Um separador entre dígitos não termina frase: "3.5", "22:40", "1.500".
+      // O caso das horas passou a ser comum desde que o Jarvis sabe a hora —
+      // sem isto, "São 22:40" era dito como "São 22:" e depois "40".
+      if (char === '.' || char === ':') {
         const next = this.buffer[i + 1]
         if (next === undefined) return null // à espera de lookahead
         if (/\d/.test(next) && /\d$/.test(head.slice(0, -1))) continue
-        if (endsWithAbbreviation(head)) continue
+        if (char === '.' && endsWithAbbreviation(head)) continue
       }
 
       // Absorve pontuação de fecho colada ao terminador: `!?`, `."`, `.)`, `...`

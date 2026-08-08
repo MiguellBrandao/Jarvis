@@ -23,7 +23,8 @@ O que já existe:
   com a espera de confirmação do VAD. Quando a frase fecha, já está feita
 - **STT** local com whisper.cpp — servidor persistente, para não recarregar o
   modelo de 1,6 GB a cada frase — ou via Gemini se não estiver instalado
-- **Gemini** em streaming, com histórico de conversa
+- **Gemini** em streaming, com histórico de conversa, **data e hora atuais**, e
+  a persona do JARVIS dos filmes — mordomo britânico, humor seco, conciso
 - **Chunker por frase**: a primeira frase vai para o TTS enquanto o modelo ainda
   escreve a segunda. É o que torna a latência suportável
 - **Fish Audio** para a voz, com fila de reprodução reordenada por índice
@@ -63,7 +64,7 @@ Na primeira execução é criado um `config.json` em
   },
   "fish": { "apiKey": "…", "referenceId": "…", "model": "s2.1-pro-free" },
   "stt": { "provider": "auto" },  // auto | whisper.cpp | gemini
-  "language": "pt",               // também decide o prompt do whisper
+  "language": "pt",               // decide o prompt do whisper e a língua das respostas
   "bargeIn": true,
   "vad": {
     "redemptionMs": 250,      // silêncio antes de dar a frase por terminada

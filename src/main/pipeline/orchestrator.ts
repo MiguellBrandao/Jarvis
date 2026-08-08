@@ -1,6 +1,6 @@
 import type { OrbState } from '../../shared/orb.js'
 import type { AudioConfig, ConfigStatus, PipelineEvent } from '../../shared/pipeline.js'
-import { loadConfig, sttPromptFor, SYSTEM_PROMPT } from '../config.js'
+import { loadConfig, sttPromptFor, systemPromptFor } from '../config.js'
 import { streamGenerate, type GeminiTurn } from '../services/gemini.js'
 import { createSttProvider, isWhisperInstalled } from '../services/stt.js'
 import { createTtsProvider } from '../services/tts.js'
@@ -289,7 +289,8 @@ export class Orchestrator {
     for await (const delta of streamGenerate({
       apiKey: config.gemini.apiKey,
       model: config.gemini.model,
-      systemPrompt: SYSTEM_PROMPT,
+      // Construído a cada turno: leva a data e a hora do momento.
+      systemPrompt: systemPromptFor(config.language),
       history: this.history.slice(-HISTORY_TURNS),
       thinking: config.gemini.thinking,
       signal

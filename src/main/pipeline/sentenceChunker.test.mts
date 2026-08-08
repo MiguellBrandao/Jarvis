@@ -47,6 +47,19 @@ test('não corta a meio de um decimal', () => {
   ])
 })
 
+test('não corta a meio de uma hora', () => {
+  // Desde que o Jarvis sabe a hora, isto é dos casos mais frequentes. Sem a
+  // guarda, saía dito como "São 22:" e depois "40, senhor."
+  assert.deepEqual(stream('São 22:40, senhor. Alguma coisa mais?'), [
+    'São 22:40, senhor.',
+    'Alguma coisa mais?'
+  ])
+})
+
+test('dois pontos continuam a terminar frase fora de um número', () => {
+  assert.deepEqual(stream('Uma coisa: já está feito.'), ['Uma coisa:', 'já está feito.'])
+})
+
 test('não corta em abreviaturas', () => {
   assert.deepEqual(stream('Falei com o Dr. Silva sobre isso ontem à tarde.'), [
     'Falei com o Dr. Silva sobre isso ontem à tarde.'
