@@ -1,6 +1,19 @@
+import { log } from '../log.js'
 import { SseParser } from './sse.js'
 
 const BASE = 'https://generativelanguage.googleapis.com/v1beta'
+
+/**
+ * Preço do gemini-2.5-flash em USD por milhão de tokens (Julho 2026).
+ * Só serve para dar noção de grandeza no log — o free tier não cobra nada.
+ */
+const USD_PER_M_INPUT = 0.3
+const USD_PER_M_OUTPUT = 2.5
+
+function formatCost(input: number, output: number): string {
+  const usd = (input * USD_PER_M_INPUT + output * USD_PER_M_OUTPUT) / 1_000_000
+  return `$${usd.toFixed(6)}`
+}
 
 export interface GeminiPart {
   text?: string
@@ -14,6 +27,11 @@ export interface GeminiTurn {
 
 interface GeminiResponse {
   candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[]
+  usageMetadata?: {
+    promptTokenCount?: number
+    candidatesTokenCount?: number
+    thoughtsTokenCount?: number
+  }
   error?: { message?: string; status?: string }
 }
 
@@ -85,12 +103,14 @@ export async function* streamGenerate(options: {
 
   let emitted = false
   let finishReason: string | undefined
+  let usage: GeminiResponse['usageMetadata']
 
   const handle = (payload: string): string | null => {
     if (!payload || payload === '[DONE]') return null
     try {
       const parsed = JSON.parse(payload) as GeminiResponse
       finishReason = parsed.candidates?.[0]?.finishReason ?? finishReason
+      usage = parsed.usageMetadata ?? usage
       return collectText(parsed) || null
     } catch {
       // Um evento truncado no fim do stream não deve deitar o turno abaixo.
@@ -115,6 +135,17 @@ export async function* streamGenerate(options: {
       emitted = true
       yield text
     }
+  }
+
+  if (usage) {
+    const input = usage.promptTokenCount ?? 0
+    const output = usage.candidatesTokenCount ?? 0
+    const thoughts = usage.thoughtsTokenCount ?? 0
+    log(
+      `gemini: ${input} in + ${output} out` +
+        (thoughts ? ` + ${thoughts} de raciocínio` : '') +
+        ` ≈ ${formatCost(input, output + thoughts)}`
+    )
   }
 
   // Um stream que não produz texto nenhum não pode passar por sucesso: era
