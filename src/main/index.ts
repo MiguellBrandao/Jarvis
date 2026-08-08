@@ -1,7 +1,7 @@
 import { app, globalShortcut, ipcMain, shell } from 'electron'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import { ORB_STATES, type OrbState } from '../shared/orb.js'
-import { ensureConfigFile, getConfigPath } from './config.js'
+import { ensureConfigFile, getConfigPath, updateConfig } from './config.js'
 import { Orchestrator } from './pipeline/orchestrator.js'
 import {
   createOrbWindow,
@@ -15,7 +15,7 @@ import { HOTKEY, registerShortcuts, syncEscapeWithWindow, unregisterShortcuts } 
 import { createTray, refreshTrayMenu } from './tray.js'
 import { isCaptureMode, isolateCaptureInstance, runCapture } from './devCapture.js'
 import { asBytes, logError } from './log.js'
-import { record } from './recorder.js'
+import { record, setLimitHandler } from './recorder.js'
 import type { RecordingMeta } from '../shared/pipeline.js'
 import { stopWhisperServer } from './services/whisperServer.js'
 import {
@@ -96,6 +96,14 @@ function main(): void {
         refreshTrayMenu()
       }
     })
+    setLimitHandler(() => {
+      updateConfig({ debug: { recordUtterances: false } })
+      refreshTrayMenu()
+      if (!win.isDestroyed()) {
+        win.webContents.send('pipeline:audio-config-changed', orchestrator.audioConfig())
+      }
+    })
+
     registerIpc(orchestrator)
 
     if (is.dev) {

@@ -133,6 +133,14 @@ e a que o Whisper troca. Para afinar contra a realidade:
 2. Usa o Jarvis uns minutos, **incluindo os casos que correm mal**.
 3. `npm run tune:stt`
 
+Enquanto grava, aparece um **ponto (●) ao lado do ícone na menu bar** — não há
+maneira de estar a gravar sem dar por isso. E **pára sozinha** ao fim de 40
+gravações ou 20 minutos, o que vier primeiro, para o interruptor não ficar
+esquecido ligado.
+
+Fica tudo local, em `~/Library/Application Support/jarvis/gravacoes/`. Nada é
+enviado para lado nenhum. Apagar é apagar a pasta.
+
 Cada bocado de áudio vai para `~/Library/Application Support/jarvis/gravacoes/`,
 uma pasta por sessão, com um `sessao.jsonl` a dizer o que aconteceu:
 

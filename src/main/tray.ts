@@ -2,7 +2,7 @@ import { join } from 'node:path'
 import { app, Menu, nativeImage, shell, Tray } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import { getConfigPath, loadConfig, updateConfig } from './config.js'
-import { recordingsRoot } from './recorder.js'
+import { recordingsRoot, resetSession } from './recorder.js'
 import { mkdirSync } from 'node:fs'
 import { getWindow, toggleOrb } from './window.js'
 import { HOTKEY_LABEL } from './shortcuts.js'
@@ -34,7 +34,6 @@ export function createTray(trayActions: TrayActions): Tray {
   icon.setTemplateImage(true)
 
   tray = new Tray(icon)
-  tray.setToolTip('Jarvis')
   refreshTrayMenu()
 
   return tray
@@ -44,6 +43,12 @@ export function refreshTrayMenu(): void {
   if (!tray) return
 
   const visible = getWindow()?.isVisible() ?? false
+  const recording = loadConfig().debug.recordUtterances
+
+  // Um ponto ao lado do ícone: enquanto o microfone estiver a escrever para
+  // disco, isso tem de ser visível sem abrir menu nenhum.
+  tray.setTitle(recording ? ' ●' : '')
+  tray.setToolTip(recording ? 'Jarvis — a gravar para afinação' : 'Jarvis')
 
   tray.setContextMenu(
     Menu.buildFromTemplate([
@@ -65,6 +70,7 @@ export function refreshTrayMenu(): void {
         checked: loadConfig().debug.recordUtterances,
         click: (item) => {
           updateConfig({ debug: { recordUtterances: item.checked } })
+          if (item.checked) resetSession()
           actions?.audioConfigChanged()
           refreshTrayMenu()
         }
