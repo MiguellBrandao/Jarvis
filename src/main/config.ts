@@ -31,8 +31,8 @@ const DEFAULTS: JarvisConfig = {
   // Não existe nenhum ID `gemini-3-flash`: o da geração 3 chama-se
   // `gemini-3-flash-preview`. Este é o flash estável mais recente que a API
   // lista. Corre `npm run check:gemini` para ver o que a tua chave alcança.
-  gemini: { apiKey: '', model: 'gemini-3.5-flash' },
-  fish: { apiKey: '', referenceId: '', model: 's2.1-pro' },
+  gemini: { apiKey: '', model: 'gemini-2.5-flash' },
+  fish: { apiKey: '', referenceId: '', model: 's2.1-pro-free' },
   stt: { provider: 'auto' },
   language: 'pt',
   systemPrompt: DEFAULT_SYSTEM_PROMPT,

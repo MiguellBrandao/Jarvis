@@ -87,10 +87,38 @@ for (const id of flash) {
 }
 
 console.log(`\nConfigurado: ${configured}`)
-if (usable.includes(configured)) {
-  console.log('✓ existe e suporta generateContent.')
-} else {
+if (!usable.includes(configured)) {
   console.log('✗ NÃO existe para esta chave. Escolhe um da lista acima e mete em:')
   console.log(`  ${CONFIG}  →  gemini.model`)
   process.exit(1)
 }
+console.log('✓ existe e suporta generateContent.')
+
+// Estar na lista não prova que gera: a quota, os safety settings e a região
+// só se manifestam num pedido a sério.
+const started = Date.now()
+const generation = await fetch(
+  `https://generativelanguage.googleapis.com/v1beta/models/${configured}:generateContent`,
+  {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-goog-api-key': apiKey },
+    body: JSON.stringify({
+      contents: [{ role: 'user', parts: [{ text: 'Responde só com a palavra: pronto' }] }],
+      generationConfig: { temperature: 0, maxOutputTokens: 512 }
+    })
+  }
+)
+
+if (!generation.ok) {
+  console.log(`\n✗ o pedido de geração falhou (${generation.status}):`)
+  console.log(await generation.text())
+  process.exit(1)
+}
+
+const payload = await generation.json()
+const text = (payload.candidates?.[0]?.content?.parts ?? [])
+  .map((part) => part.text ?? '')
+  .join('')
+  .trim()
+
+console.log(`✓ gerou em ${Date.now() - started} ms: ${JSON.stringify(text)}`)

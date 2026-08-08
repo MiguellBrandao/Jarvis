@@ -45,7 +45,7 @@ Na primeira execução é criado um `config.json` em
 
 ```jsonc
 {
-  "gemini": { "apiKey": "…", "model": "gemini-3.5-flash" },
+  "gemini": { "apiKey": "…", "model": "gemini-2.5-flash" },
   "fish":   { "apiKey": "…", "referenceId": "…", "model": "s2.1-pro" },
   "stt":    { "provider": "auto" },   // auto | whisper.cpp | gemini
   "language": "pt",
@@ -74,14 +74,19 @@ npm run check:gemini
 ```
 
 Lista os modelos que a tua chave alcança e diz se o configurado existe. À data,
-os candidatos razoáveis são `gemini-3.5-flash`, `gemini-3.6-flash` e
+os candidatos razoáveis são `gemini-2.5-flash`, `gemini-3.5-flash` e
 `gemini-3-flash-preview`.
 
 ### 2. Fish Audio (a voz)
 
-1. Cria conta em [fish.audio](https://fish.audio) — o free tier inclui clonagem.
-2. Clona a tua voz e copia o **reference ID** do modelo criado.
-3. Mete a API key e o reference ID no `config.json`.
+1. Cria conta em [fish.audio](https://fish.audio) e clona a tua voz.
+2. Copia o **reference ID** do modelo criado.
+3. Mete a API key e o reference ID no `.env` ou no `config.json`.
+4. **Carrega crédito de API** em [fish.audio/app/developers](https://fish.audio/app/developers).
+
+> ⚠️ O crédito da API é **independente** do crédito da plataforma. O free tier
+> deixa-te clonar a voz e ouvi-la no site, mas qualquer chamada à API devolve
+> `402` até carregares saldo. Testa com `npm run check:fish`.
 
 Sem `referenceId` o Jarvis usa a voz default da Fish — útil para testar o
 pipeline antes de teres o clone pronto.
@@ -108,7 +113,8 @@ Requer `git`, `cmake` e as Command Line Tools (`xcode-select --install`).
 | `npm run typecheck` | TypeScript |
 | `npm run build` | Typecheck + bundle para `out/` |
 | `npm run build:mac` | `.dmg` arm64 em `dist/` |
-| `npm run check:gemini` | Lista os modelos Gemini disponíveis |
+| `npm run check:gemini` | Lista os modelos Gemini e faz uma geração de teste |
+| `npm run check:fish` | Sintetiza uma frase com a tua voz e grava um mp3 |
 | `npm run setup:whisper` | Instala o STT local |
 | `npm run gen:tray` | Regenera os ícones da menu bar |
 

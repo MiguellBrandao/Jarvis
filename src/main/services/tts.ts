@@ -48,8 +48,16 @@ class FishAudioProvider implements TtsProvider {
       if (response.status === 401 || response.status === 403) {
         throw new Error('A Fish Audio recusou a API key.')
       }
-      if (response.status === 402 || response.status === 429) {
-        throw new Error('Créditos ou rate limit da Fish Audio esgotados.')
+      if (response.status === 402) {
+        // O crédito da API da Fish é comprado à parte do crédito da plataforma.
+        // Ter o free tier do site não dá acesso nenhum à API.
+        throw new Error(
+          'Sem crédito de API na Fish Audio. É comprado à parte do crédito da ' +
+            'plataforma — o free tier do site não conta. Carrega em fish.audio/app/developers.'
+        )
+      }
+      if (response.status === 429) {
+        throw new Error('Rate limit da Fish Audio atingido.')
       }
       throw new Error(`Fish Audio devolveu ${response.status}. ${body}`)
     }

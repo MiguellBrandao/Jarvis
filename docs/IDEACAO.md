@@ -16,7 +16,7 @@
 | **Endpointing** | Silero VAD (ONNX, in-process) | Live API turn detection |
 | **STT** | `whisper.cpp` large-v3-turbo local, Metal, bundled como sidecar | Deepgram Nova-3 (cloud, streaming) |
 | **Cérebro** | **Gemini 3 Flash** (não 2.5 — ver §1) | Gemini 3.6 Flash para tarefas difíceis |
-| **TTS (v1)** | **Fish Audio S2 API** com a tua voz clonada (~200 ms TTFA, ~$15/1M bytes, clonagem no free tier) | ElevenLabs PVC se quiseres fidelidade máxima |
+| **TTS (v1)** | **Fish Audio S2 API** com a tua voz clonada (~200 ms TTFA, ~$15/1M bytes). ⚠️ **A API exige saldo pago** — o free tier não cobre chamadas à API (ver §4.2) | ElevenLabs (10k créditos/mês servem por API) |
 | **TTS (v2)** | Local: **Chatterbox Multilingual v3** (MIT) ou **Qwen3-TTS** (Apache 2.0, corre em MLX) | XTTS-v2 fine-tuned |
 | **Truque crítico** | **Streaming por frase**: sintetizar a frase 1 enquanto o LLM ainda gera a frase 2 | Sem isto, TTS local é inutilizável |
 | **Build** | `electron-vite` + `electron-builder`, binários em `extraResources` | — |
@@ -316,16 +316,26 @@ Esta é a parte mais difícil e onde te vais queimar se escolheres mal. Vamos po
 
 | Serviço | TTFA (P50) | Clonagem | Preço | Free tier |
 |---|---|---|---|---|
-| **Fish Audio S2** | ~200 ms (declarado) | ✅ **no free tier** | **~$15 / 1M bytes** (~180k palavras) | 8 000 créditos/mês, 500 chars/geração, não-comercial |
+| **Fish Audio S2** | ~200 ms (declarado) | ✅ | **~$15 / 1M bytes** (~180k palavras) | ⚠️ **nenhum para a API** — ver aviso abaixo |
 | Cartesia Sonic-3 | 188 ms (IQR largo, 100 ms) | ✅ instant + pro | $$ | Limitado |
 | Gradium | **155 ms** (o mais baixo) | ✅ | $$ | — |
 | ElevenLabs Flash v2.5 | 288 ms | ✅ **PVC com 30+ min de áudio** | $60–165 / 1M chars | 10k créditos (~20 min)/mês, 3 slots IVC |
 | ElevenLabs Turbo v2.5 | 264 ms | ✅ | $$$ | — |
 
 **Resposta direta à tua pergunta "existe alguma API gratuita?":**
-**Não, não há nada gratuito-para-sempre que preste.** O que existe:
-- **Fish Audio** — free tier com **clonagem incluída**, 8k créditos/mês, limite de 500 caracteres por geração, uso não-comercial. **É o melhor sítio para testar de graça.** Ganha a benchmarks de qualidade e é ~6–11× mais barato que a ElevenLabs na API.
-- **ElevenLabs** — 10k créditos/mês ≈ **20 minutos de áudio**. Para um Jarvis diário isso esgota-se numa semana.
+**Não, não há nada gratuito-para-sempre que preste.**
+
+> ⚠️ **Correção, verificada na prática (Agosto 2026).** A documentação e os comparativos dizem que o free tier da Fish Audio "inclui clonagem" — e inclui, mas **só no site**. A API tem crédito próprio, comprado à parte:
+>
+> ```
+> HTTP 402 — "Insufficient API credit. API credit is
+> managed independently from platform credit."
+> ```
+>
+> Ou seja: dá para clonar a voz de graça e ouvi-la no browser, mas **qualquer chamada à API precisa de saldo pago**. Não há caminho gratuito para pôr o Jarvis a falar via Fish.
+
+- **ElevenLabs** — 10k créditos/mês ≈ **20 minutos de áudio**, esses sim utilizáveis por API. Para um Jarvis diário esgota-se numa semana, mas serve para validar.
+- **Fish Audio** — sem saldo não responde. Continua a ser a opção mais barata *depois* de carregar (~6–11× menos que a ElevenLabs).
 
 Realisticamente: **ou pagas ~€11–22/mês, ou vais local.**
 
