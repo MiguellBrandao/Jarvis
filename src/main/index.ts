@@ -1,7 +1,7 @@
 import { app, globalShortcut, ipcMain, shell } from 'electron'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import { ORB_STATES, type OrbState } from '../shared/orb.js'
-import { ensureConfigFile, getConfigPath, loadConfig, updateConfig } from './config.js'
+import { ensureConfigFile, getConfigPath, loadConfig } from './config.js'
 import { Orchestrator } from './pipeline/orchestrator.js'
 import {
   createOrbWindow,
@@ -15,8 +15,6 @@ import { HOTKEY, registerShortcuts, syncEscapeWithWindow, unregisterShortcuts } 
 import { createTray, refreshTrayMenu } from './tray.js'
 import { isCaptureMode, isolateCaptureInstance, runCapture } from './devCapture.js'
 import { asBytes, logError } from './log.js'
-import { record, setLimitHandler } from './recorder.js'
-import type { RecordingMeta } from '../shared/pipeline.js'
 import { stopWhisperServer } from './services/whisperServer.js'
 import {
   isSelfTestMode,
@@ -81,14 +79,7 @@ function main(): void {
       win.webContents.send('pipeline:event', event)
     })
 
-    const tray = createTray({
-      clearHistory: () => orchestrator.clearHistory(),
-      audioConfigChanged: () => {
-        if (!win.isDestroyed()) {
-          win.webContents.send('pipeline:audio-config-changed', orchestrator.audioConfig())
-        }
-      }
-    })
+    const tray = createTray({ clearHistory: () => orchestrator.clearHistory() })
     registerShortcuts({
       onVisibilityChange: (visible) => {
         // Esconder o orb a meio de uma resposta cala o Jarvis.
@@ -96,14 +87,6 @@ function main(): void {
         refreshTrayMenu()
       }
     })
-    setLimitHandler(() => {
-      updateConfig({ debug: { recordUtterances: false } })
-      refreshTrayMenu()
-      if (!win.isDestroyed()) {
-        win.webContents.send('pipeline:audio-config-changed', orchestrator.audioConfig())
-      }
-    })
-
     registerIpc(orchestrator)
 
     if (is.dev) {
@@ -183,13 +166,6 @@ function registerIpc(orchestrator: Orchestrator): void {
   ipcMain.on('pipeline:discard-prefetch', () => orchestrator.discardPrefetch())
 
   ipcMain.on('pipeline:warmup', () => void orchestrator.warmup())
-
-  ipcMain.on('pipeline:record', (_event, payload: unknown, meta: unknown) => {
-    const wav = asBytes(payload)
-    if (!wav || typeof meta !== 'object' || meta === null) return
-    const { kind, durationMs, maxSpeechProb } = meta as RecordingMeta
-    record(wav, { kind, durationMs, maxSpeechProb, transcript: null })
-  })
 
   ipcMain.handle('pipeline:audio-config', () => orchestrator.audioConfig())
 

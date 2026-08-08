@@ -1,11 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { OrbState } from '../shared/orb.js'
-import type {
-  AudioConfig,
-  ConfigStatus,
-  PipelineEvent,
-  RecordingMeta
-} from '../shared/pipeline.js'
+import type { AudioConfig, ConfigStatus, PipelineEvent } from '../shared/pipeline.js'
 
 const api = {
   // --- janela ---
@@ -64,11 +59,6 @@ const api = {
   /** O microfone abriu: prepara o STT enquanto ainda não há nada para transcrever. */
   warmup: (): void => {
     ipcRenderer.send('pipeline:warmup')
-  },
-
-  /** Áudio a guardar em disco para afinação (misfires e near-misses). */
-  record: (wav: Uint8Array, meta: RecordingMeta): void => {
-    ipcRenderer.send('pipeline:record', wav, meta)
   },
 
   /** Interrompe o turno em curso (barge-in). */

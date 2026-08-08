@@ -120,53 +120,8 @@ Requer `git`, `cmake` e as Command Line Tools (`xcode-select --install`).
 | `npm run check:gemini` | Lista os modelos Gemini e faz uma geração de teste |
 | `npm run check:fish` | Sintetiza uma frase com a tua voz e grava um mp3 |
 | `npm run setup:whisper` | Instala o STT local |
-| `npm run tune:stt` | Compara configurações do whisper contra as tuas gravações |
 | `npm run gen:tray` | Regenera os ícones da menu bar |
 
-## Afinar o reconhecimento contra gravações reais
-
-Áudio gerado pelo `say` do macOS é limpo, tem sempre a mesma voz, e nunca
-reproduz os dois casos que falham a sério: a palavra curta que o VAD não apanha
-e a que o Whisper troca. Para afinar contra a realidade:
-
-1. Menu da tray → **Gravar para afinação** (ou `JARVIS_RECORD=1 npm run dev`).
-2. Usa o Jarvis uns minutos, **incluindo os casos que correm mal**.
-3. `npm run tune:stt`
-
-Enquanto grava, aparece um **ponto (●) ao lado do ícone na menu bar** — não há
-maneira de estar a gravar sem dar por isso. E **pára sozinha** ao fim de 40
-gravações ou 20 minutos, o que vier primeiro, para o interruptor não ficar
-esquecido ligado.
-
-Fica tudo local, em `~/Library/Application Support/jarvis/gravacoes/`. Nada é
-enviado para lado nenhum. Apagar é apagar a pasta.
-
-Cada bocado de áudio vai para `~/Library/Application Support/jarvis/gravacoes/`,
-uma pasta por sessão, com um `sessao.jsonl` a dizer o que aconteceu:
-
-| `kind` | o que foi |
-|---|---|
-| `utterance` | o VAD aceitou e foi transcrito — a transcrição está no JSON |
-| `misfire` | o VAD achou que era fala e depois descartou (curta demais) |
-| **`near-miss`** | **houve som parecido com fala que o VAD nunca reconheceu** — é o "não me ouviu" visto de dentro |
-
-O `tune:stt` corre cada gravação por várias configurações (prompt em português,
-beam search, contexto de áudio, fallback de temperatura) e imprime-as lado a
-lado. Não há pontuação automática: só tu sabes o que disseste. Podes escrever um
-campo `esperado` numa linha do `sessao.jsonl` para ele mostrar a referência.
-
-## Diagnosticar o pipeline sem microfone
-
-```bash
-say -o /tmp/p.wav --data-format=LEI16@16000 "olá jarvis, diz-me só olá"
-JARVIS_SELFTEST=/tmp/p.wav npm run dev
-```
-
-Injeta o WAV pelo mesmo caminho de um utterance real — renderer, contextBridge,
-IPC, orquestrador — e imprime o tempo de cada etapa. `JARVIS_SELFTEST_RUNS=3`
-repete, o que é a única forma de ver a latência com o whisper-server quente.
-
-Medido no M4, turno já quente: ~1,0 s (STT 85 ms no caminho crítico · LLM ~400 ms · TTS ~450 ms).
 
 ## Afinar o orb sem olhar para o ecrã
 

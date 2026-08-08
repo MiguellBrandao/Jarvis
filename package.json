@@ -19,8 +19,7 @@
     "gen:tray": "node scripts/generate-tray-icon.mjs",
     "setup:whisper": "bash scripts/setup-whisper.sh",
     "check:gemini": "node scripts/check-gemini.mjs",
-    "check:fish": "node scripts/check-fish.mjs",
-    "tune:stt": "node scripts/tune-stt.mjs"
+    "check:fish": "node scripts/check-fish.mjs"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",

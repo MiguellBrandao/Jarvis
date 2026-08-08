@@ -131,7 +131,6 @@ export function useJarvis(): JarvisSession {
             },
             onPrefetch: (id, wav) => window.jarvis.prefetchStt(id, wav),
             onPrefetchDiscard: () => window.jarvis.discardPrefetch(),
-            onRecording: (wav, meta) => window.jarvis.record(wav, meta),
             onUtterance: (wav, prefetchId) => {
               // O par deste log é o `turno N: ... bytes` do main. Se este
               // aparecer sozinho, a mensagem perdeu-se na fronteira IPC.
