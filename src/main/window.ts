@@ -95,6 +95,7 @@ export function showOrb(state: OrbState = 'idle'): void {
   positionOnActiveDisplay(win)
   win.showInactive() // mostra sem roubar o foco
   win.webContents.send('orb:state', state)
+  win.webContents.send('orb:visibility', true)
 }
 
 export function hideOrb(): void {
@@ -103,6 +104,9 @@ export function hideOrb(): void {
   // do renderer — é o que evita compositar WebGL a 60 fps para sempre.
   win.hide()
   win.webContents.send('orb:state', 'idle')
+  // O microfone tem de parar com a janela. Escondido, o Jarvis continuava a
+  // ouvir e a responder do nada — e a gastar bateria e créditos a fazê-lo.
+  win.webContents.send('orb:visibility', false)
 }
 
 export function toggleOrb(): boolean {

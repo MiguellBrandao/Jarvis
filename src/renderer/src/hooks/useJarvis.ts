@@ -38,6 +38,12 @@ export function useJarvis(): JarvisSession {
   const mic = useRef<Microphone | null>(null)
   const playback = useRef<PlaybackQueue | null>(null)
   const starting = useRef(false)
+  /**
+   * A janela está à vista? Escondido, o microfone pára — senão o Jarvis ouvia e
+   * respondia sem estar visível. Vive numa ref porque o microfone pode acabar
+   * de arrancar depois de a visibilidade já ter mudado.
+   */
+  const visible = useRef(true)
 
   // O estado do orb durante a fala é do renderer: só ele sabe quando a fila de
   // reprodução esvazia. O resto vem do orquestrador.
@@ -53,6 +59,27 @@ export function useJarvis(): JarvisSession {
 
   // Estado vindo da janela: atalho global, menu da tray, utilitário de captura.
   useEffect(() => window.jarvis.onState(apply), [apply])
+
+  useEffect(() => {
+    // O microfone é criado antes de a janela ser mostrada, por isso o estado
+    // inicial tem de ser perguntado em vez de assumido.
+    void window.jarvis.isVisible().then((shown) => {
+      visible.current = shown
+      if (!shown) mic.current?.pause()
+    })
+
+    return window.jarvis.onVisibility((shown) => {
+      visible.current = shown
+      if (shown) {
+        mic.current?.resume()
+      } else {
+        mic.current?.pause()
+        playback.current?.reset()
+        replyRef.current = ''
+        setConversation({ transcript: '', reply: '' })
+      }
+    })
+  }, [])
 
   // A tray pode ligar a gravação com o microfone já aberto.
   useEffect(() => window.jarvis.onAudioConfig((next) => mic.current?.setConfig(next)), [])
@@ -164,6 +191,9 @@ export function useJarvis(): JarvisSession {
           },
           audio
         )
+
+        // Pode ter sido escondido enquanto o microfone arrancava.
+        if (!visible.current) mic.current.pause()
 
         levels.setMic(mic.current.analyser)
         setMicReady(true)

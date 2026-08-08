@@ -92,19 +92,6 @@ body {
   pointer-events: none;
 }
 
-/* Zona circular que torna a janela interativa e serve de handle de arrasto. */
-.orb-hit {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 70%;
-  height: 70%;
-  transform: translate(-50%, -50%);
-  border-radius: 50%;
-  /* Fase 2: quando o orb passar a ser clicável (push-to-talk), o arrasto
-     tem de sair daqui para uma pega própria. */
-  -webkit-app-region: drag;
-}
 
 /* --- legenda ----------------------------------------------------------- */
 

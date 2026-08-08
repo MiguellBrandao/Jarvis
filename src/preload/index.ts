@@ -20,6 +20,16 @@ const api = {
 
   isVisible: (): Promise<boolean> => ipcRenderer.invoke('orb:is-visible'),
 
+  /**
+   * Subscreve a visibilidade da janela. Escondido, o microfone pára — senão o
+   * Jarvis continuava a ouvir e a responder sem estar à vista.
+   */
+  onVisibility: (listener: (visible: boolean) => void): (() => void) => {
+    const handler = (_event: unknown, visible: boolean): void => listener(visible)
+    ipcRenderer.on('orb:visibility', handler)
+    return () => ipcRenderer.off('orb:visibility', handler)
+  },
+
   /** Subscreve mudanças de estado vindas do main (atalho, tray). */
   onState: (listener: (state: OrbState) => void): (() => void) => {
     const handler = (_event: unknown, state: OrbState): void => listener(state)

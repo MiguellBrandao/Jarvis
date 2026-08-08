@@ -18,14 +18,13 @@ export function App(): React.JSX.Element {
 
   return (
     <div className="app">
+      {/*
+        Nada aqui é interativo: a HUD inteira deixa passar os cliques para a
+        app por baixo, exceto o aviso de configuração. Um orb de 400 px no meio
+        do ecrã a engolir cliques era pior do que a comodidade de o arrastar.
+      */}
       <div className="orb-wrap">
         <OrbCanvas state={jarvis.state} levels={jarvis.levels} />
-        {/*
-          Hit-test do orb: o canvas tem pointer-events none, por isso é este
-          círculo que decide onde a janela deixa de ser click-through.
-          É também o handle para arrastar a HUD.
-        */}
-        <div className="orb-hit" data-interactive onClick={jarvis.start} />
       </div>
 
       <Caption
