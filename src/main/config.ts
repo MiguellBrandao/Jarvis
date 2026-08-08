@@ -28,7 +28,6 @@ export interface JarvisConfig {
   }
   /** Código ISO para o STT. 'pt' cobre pt-PT. */
   language: string
-  systemPrompt: string
   /** Interromper a resposta quando o utilizador começa a falar por cima. */
   bargeIn: boolean
   vad: {
@@ -65,11 +64,15 @@ export interface JarvisConfig {
 }
 
 /**
- * O system prompt pede explicitamente uma primeira frase curta. Isso não é
- * estilo: a latência percebida é o tempo de sintetizar a *primeira* frase, e
- * "Sim, claro." sintetiza-se em ~200 ms enquanto um parágrafo demora segundos.
+ * Personalidade e regras de escrita do Jarvis.
+ *
+ * Fica em código e não no `config.json` de propósito: não é uma preferência,
+ * é parte do funcionamento. A regra da primeira frase curta, em particular,
+ * não é estilo — a latência percebida é o tempo de sintetizar a *primeira*
+ * frase, e "Sim, claro." sintetiza-se em ~200 ms enquanto um parágrafo demora
+ * segundos. Mudá-la sem perceber isso torna o Jarvis lento a responder.
  */
-const DEFAULT_SYSTEM_PROMPT = `És o Jarvis, um assistente de voz pessoal. Falas português de Portugal.
+export const SYSTEM_PROMPT = `És o Jarvis, um assistente de voz pessoal. Falas português de Portugal.
 
 Regras:
 - A tua resposta vai ser lida em voz alta. Escreve para ser ouvido, não lido: sem markdown, sem listas com marcadores, sem emojis, sem código.
@@ -90,7 +93,6 @@ const DEFAULTS: JarvisConfig = {
       'Respostas curtas: sim, não, ótimo, obrigado, exato, claro, espera, continua.'
   },
   language: 'pt',
-  systemPrompt: DEFAULT_SYSTEM_PROMPT,
   bargeIn: true,
   vad: {
     redemptionMs: 250,

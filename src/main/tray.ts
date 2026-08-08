@@ -5,12 +5,7 @@ import { getConfigPath } from './config.js'
 import { getWindow, toggleOrb } from './window.js'
 import { HOTKEY_LABEL } from './shortcuts.js'
 
-export interface TrayActions {
-  clearHistory: () => void
-}
-
 let tray: Tray | null = null
-let actions: TrayActions | null = null
 
 /**
  * Em dev os recursos vivem em `resources/`; na app empacotada vão parar a
@@ -22,9 +17,7 @@ function resourcePath(...parts: string[]): string {
     : join(process.resourcesPath, ...parts)
 }
 
-export function createTray(trayActions: TrayActions): Tray {
-  actions = trayActions
-
+export function createTray(): Tray {
   const icon = nativeImage.createFromPath(resourcePath('trayTemplate.png'))
   // Faz o macOS recolorir o ícone conforme o tema da menu bar.
   icon.setTemplateImage(true)
@@ -52,7 +45,6 @@ export function refreshTrayMenu(): void {
         }
       },
       { type: 'separator' },
-      { label: 'Limpar a conversa', click: () => actions?.clearHistory() },
       { label: 'Abrir config.json…', click: () => void shell.openPath(getConfigPath()) },
       { type: 'separator' },
       { label: 'Sair', accelerator: 'Command+Q', click: () => app.quit() }

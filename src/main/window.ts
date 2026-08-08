@@ -7,8 +7,8 @@ import type { OrbState } from '../shared/orb.js'
  * Dimensões da janela HUD: o orb ao centro, a legenda por baixo, e o aviso de
  * configuração ancorado ao fundo sem lhes tocar.
  */
-const WIDTH = 460
-const HEIGHT = 620
+const WIDTH = 560
+const HEIGHT = 700
 
 let win: BrowserWindow | null = null
 

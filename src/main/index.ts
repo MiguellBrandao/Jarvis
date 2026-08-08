@@ -79,7 +79,7 @@ function main(): void {
       win.webContents.send('pipeline:event', event)
     })
 
-    const tray = createTray({ clearHistory: () => orchestrator.clearHistory() })
+    const tray = createTray()
     registerShortcuts({
       onVisibilityChange: (visible) => {
         // Esconder o orb a meio de uma resposta cala o Jarvis.
