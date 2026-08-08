@@ -16,7 +16,7 @@
 | **Endpointing** | Silero VAD (ONNX, in-process) | Live API turn detection |
 | **STT** | `whisper.cpp` large-v3-turbo local, Metal, bundled como sidecar | Deepgram Nova-3 (cloud, streaming) |
 | **Cérebro** | **Gemini 3 Flash** (não 2.5 — ver §1) | Gemini 3.6 Flash para tarefas difíceis |
-| **TTS (v1)** | **Fish Audio S2 API** com a tua voz clonada (~200 ms TTFA, ~$15/1M bytes). ⚠️ **A API exige saldo pago** — o free tier não cobre chamadas à API (ver §4.2) | ElevenLabs (10k créditos/mês servem por API) |
+| **TTS (v1)** | **Fish Audio S2**, modelo `s2.1-pro-free` — gera sem saldo. Medido: **490 ms** para a primeira frase curta (ver §4.2) | `s2.1-pro` pago, ou ElevenLabs |
 | **TTS (v2)** | Local: **Chatterbox Multilingual v3** (MIT) ou **Qwen3-TTS** (Apache 2.0, corre em MLX) | XTTS-v2 fine-tuned |
 | **Truque crítico** | **Streaming por frase**: sintetizar a frase 1 enquanto o LLM ainda gera a frase 2 | Sem isto, TTS local é inutilizável |
 | **Build** | `electron-vite` + `electron-builder`, binários em `extraResources` | — |
@@ -316,7 +316,7 @@ Esta é a parte mais difícil e onde te vais queimar se escolheres mal. Vamos po
 
 | Serviço | TTFA (P50) | Clonagem | Preço | Free tier |
 |---|---|---|---|---|
-| **Fish Audio S2** | ~200 ms (declarado) | ✅ | **~$15 / 1M bytes** (~180k palavras) | ⚠️ **nenhum para a API** — ver aviso abaixo |
+| **Fish Audio S2** | **490 ms medido** (frase curta, `-free`) | ✅ | **~$15 / 1M bytes** nos modelos pagos | ✅ `s2.1-pro-free` gera sem saldo |
 | Cartesia Sonic-3 | 188 ms (IQR largo, 100 ms) | ✅ instant + pro | $$ | Limitado |
 | Gradium | **155 ms** (o mais baixo) | ✅ | $$ | — |
 | ElevenLabs Flash v2.5 | 288 ms | ✅ **PVC com 30+ min de áudio** | $60–165 / 1M chars | 10k créditos (~20 min)/mês, 3 slots IVC |
@@ -325,19 +325,19 @@ Esta é a parte mais difícil e onde te vais queimar se escolheres mal. Vamos po
 **Resposta direta à tua pergunta "existe alguma API gratuita?":**
 **Não, não há nada gratuito-para-sempre que preste.**
 
-> ⚠️ **Correção, verificada na prática (Agosto 2026).** A documentação e os comparativos dizem que o free tier da Fish Audio "inclui clonagem" — e inclui, mas **só no site**. A API tem crédito próprio, comprado à parte:
+> ✅ **Verificado na prática (Agosto 2026).** Há sim, e está na escolha do modelo — que não é óbvia:
 >
-> ```
-> HTTP 402 — "Insufficient API credit. API credit is
-> managed independently from platform credit."
-> ```
+> | modelo | resultado |
+> |---|---|
+> | `s2.1-pro`, `s2-pro`, `s1` | `402 — Insufficient API credit` |
+> | **`s2.1-pro-free`** | **gera, sem saldo nenhum** |
 >
-> Ou seja: dá para clonar a voz de graça e ouvi-la no browser, mas **qualquer chamada à API precisa de saldo pago**. Não há caminho gratuito para pôr o Jarvis a falar via Fish.
+> O crédito da API da Fish é comprado à parte do crédito da plataforma, e os modelos pagos recusam sem ele. O `-free` não. A mensagem de erro do 402 não menciona o `-free` em lado nenhum — só se descobre a tentar.
 
-- **ElevenLabs** — 10k créditos/mês ≈ **20 minutos de áudio**, esses sim utilizáveis por API. Para um Jarvis diário esgota-se numa semana, mas serve para validar.
-- **Fish Audio** — sem saldo não responde. Continua a ser a opção mais barata *depois* de carregar (~6–11× menos que a ElevenLabs).
+- **Fish Audio `s2.1-pro-free`** — clonagem e síntese sem pagar. É o default do projeto.
+- **ElevenLabs** — 10k créditos/mês ≈ 20 minutos, utilizáveis por API. Esgota-se depressa no uso diário.
 
-Realisticamente: **ou pagas ~€11–22/mês, ou vais local.**
+**Só precisas de pagar** se quiseres o `s2.1-pro` (~$15/1M bytes), presumivelmente com melhor qualidade e prioridade. Vale a pena comparar antes de decidir.
 
 **A minha escolha para a v1: Fish Audio S2.** Melhor rácio qualidade/latência/preço, e o free tier deixa-te clonar e validar antes de pagares um cêntimo.
 **Se a fidelidade exata da tua voz for inegociável:** ElevenLabs Professional Voice Cloning (Creator, $22/mês) — treina com os teus 30+ min e é o topo do mercado.
@@ -432,14 +432,24 @@ Clonar a tua própria voz é o teu direito. Se o áudio que tens for de outra pe
 
 ### 5.1 Orçamento de latência (realista, M4)
 
-| Passo | Cloud TTS | Local TTS |
+Medido no M4 (Agosto 2026), exceto onde indicado:
+
+| Passo | Valor | Fonte |
 |---|---|---|
-| Atalho/wake word → gravação | ~0 ms | ~0 ms |
-| **VAD endpointing** (fim de fala) | 300–400 ms | 300–400 ms |
-| STT (whisper.cpp local, 5 s de áudio) | 200–400 ms | 200–400 ms |
-| LLM TTFT (Gemini 3 Flash) | 300–600 ms | 300–600 ms |
-| TTS TTFA (1ª frase) | 200 ms (Fish) | 500–900 ms |
-| **Total percebido** | **~1,0–1,6 s** | **~1,5–2,5 s** |
+| Atalho → gravação | ~0 ms | — |
+| **VAD endpointing** (fim de fala) | 380 ms | `redemptionMs`, configurável |
+| STT (whisper.cpp local) | 200–400 ms | estimado, por medir |
+| LLM (Gemini, resposta curta completa) | **416 ms** | medido |
+| TTS 1ª frase curta ("Sim, claro.") | **490 ms** | medido |
+| **Total percebido** | **~1,5 s** | |
+
+**O chunker por frase, medido:** a mesma frase inteira demorava 2374 ms; cortada, a primeira sai em 490 ms. É a diferença entre responder e parecer avariado.
+
+| texto | tempo |
+|---|---|
+| `Sim, claro.` (11 chars) | 490 ms |
+| `Amanhã em Lisboa faz sol e vinte e quatro graus.` (48) | 1436 ms |
+| frase de 88 chars | 2374 ms |
 
 Com o caminho Live API (texto) da §1.3, dá para chegar a **~450–700 ms** — mas só se aceitares o custo de streamar áudio contínuo para a Google.
 

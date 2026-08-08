@@ -52,8 +52,9 @@ class FishAudioProvider implements TtsProvider {
         // O crédito da API da Fish é comprado à parte do crédito da plataforma.
         // Ter o free tier do site não dá acesso nenhum à API.
         throw new Error(
-          'Sem crédito de API na Fish Audio. É comprado à parte do crédito da ' +
-            'plataforma — o free tier do site não conta. Carrega em fish.audio/app/developers.'
+          `O modelo "${model}" da Fish Audio exige saldo de API, que é comprado à ` +
+            'parte do crédito da plataforma. Ou usas "s2.1-pro-free", que gera sem ' +
+            'saldo, ou carregas em fish.audio/app/developers.'
         )
       }
       if (response.status === 429) {

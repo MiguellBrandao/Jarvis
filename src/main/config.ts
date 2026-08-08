@@ -125,6 +125,7 @@ export function loadConfig(): JarvisConfig {
   if (env['GEMINI_API_KEY']) config.gemini.apiKey = env['GEMINI_API_KEY']
   if (env['GEMINI_MODEL']) config.gemini.model = env['GEMINI_MODEL']
   if (env['FISH_API_KEY']) config.fish.apiKey = env['FISH_API_KEY']
+  if (env['FISH_MODEL']) config.fish.model = env['FISH_MODEL']
   if (env['FISH_REFERENCE_ID']) config.fish.referenceId = env['FISH_REFERENCE_ID']
 
   cached = config

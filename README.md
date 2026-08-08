@@ -46,7 +46,7 @@ Na primeira execução é criado um `config.json` em
 ```jsonc
 {
   "gemini": { "apiKey": "…", "model": "gemini-2.5-flash" },
-  "fish":   { "apiKey": "…", "referenceId": "…", "model": "s2.1-pro" },
+  "fish":   { "apiKey": "…", "referenceId": "…", "model": "s2.1-pro-free" },
   "stt":    { "provider": "auto" },   // auto | whisper.cpp | gemini
   "language": "pt",
   "bargeIn": true
@@ -82,11 +82,12 @@ os candidatos razoáveis são `gemini-2.5-flash`, `gemini-3.5-flash` e
 1. Cria conta em [fish.audio](https://fish.audio) e clona a tua voz.
 2. Copia o **reference ID** do modelo criado.
 3. Mete a API key e o reference ID no `.env` ou no `config.json`.
-4. **Carrega crédito de API** em [fish.audio/app/developers](https://fish.audio/app/developers).
+4. Testa com `npm run check:fish` — grava um mp3 com a tua voz.
 
-> ⚠️ O crédito da API é **independente** do crédito da plataforma. O free tier
-> deixa-te clonar a voz e ouvi-la no site, mas qualquer chamada à API devolve
-> `402` até carregares saldo. Testa com `npm run check:fish`.
+**Modelos:** o default é `s2.1-pro-free`, que **gera sem saldo nenhum**. Os
+pagos (`s2.1-pro`, `s2-pro`, `s1`) devolvem `402` até carregares crédito em
+[fish.audio/app/developers](https://fish.audio/app/developers) — e esse crédito
+é comprado à parte do crédito da plataforma, que não conta para a API.
 
 Sem `referenceId` o Jarvis usa a voz default da Fish — útil para testar o
 pipeline antes de teres o clone pronto.

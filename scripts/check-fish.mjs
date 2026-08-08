@@ -41,7 +41,7 @@ loadDotEnv()
 const config = existsSync(CONFIG) ? JSON.parse(readFileSync(CONFIG, 'utf8')) : {}
 const apiKey = process.env.FISH_API_KEY || config.fish?.apiKey
 const referenceId = process.env.FISH_REFERENCE_ID || config.fish?.referenceId
-const model = config.fish?.model || 's2.1-pro'
+const model = process.env.FISH_MODEL || config.fish?.model || 's2.1-pro'
 
 if (!apiKey) {
   console.error('Sem FISH_API_KEY (nem no .env nem no config.json).')
