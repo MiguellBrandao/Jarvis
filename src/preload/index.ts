@@ -1,7 +1,10 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { OrbState } from '../shared/orb.js'
+import type { ConfigStatus, PipelineEvent } from '../shared/pipeline.js'
 
 const api = {
+  // --- janela ---
+
   /** Liga/desliga o click-through da janela. */
   setInteractive: (interactive: boolean): void => {
     ipcRenderer.send('orb:set-interactive', interactive)
@@ -17,11 +20,38 @@ const api = {
 
   isVisible: (): Promise<boolean> => ipcRenderer.invoke('orb:is-visible'),
 
-  /** Subscreve mudanças de estado vindas do main (atalho, tray, pipeline). */
+  /** Subscreve mudanças de estado vindas do main (atalho, tray). */
   onState: (listener: (state: OrbState) => void): (() => void) => {
     const handler = (_event: unknown, state: OrbState): void => listener(state)
     ipcRenderer.on('orb:state', handler)
     return () => ipcRenderer.off('orb:state', handler)
+  },
+
+  // --- pipeline de voz ---
+
+  /** Entrega um utterance fechado pelo VAD. WAV PCM 16-bit mono a 16 kHz. */
+  sendUtterance: (wav: Uint8Array): void => {
+    ipcRenderer.send('pipeline:utterance', wav)
+  },
+
+  /** Interrompe o turno em curso (barge-in). */
+  cancel: (): void => {
+    ipcRenderer.send('pipeline:cancel')
+  },
+
+  /** A fila de reprodução esvaziou — o main pode dar o turno por terminado. */
+  playbackFinished: (): void => {
+    ipcRenderer.send('pipeline:playback-finished')
+  },
+
+  getStatus: (): Promise<ConfigStatus> => ipcRenderer.invoke('pipeline:status'),
+
+  openConfig: (): Promise<void> => ipcRenderer.invoke('pipeline:open-config'),
+
+  onPipelineEvent: (listener: (event: PipelineEvent) => void): (() => void) => {
+    const handler = (_event: unknown, payload: PipelineEvent): void => listener(payload)
+    ipcRenderer.on('pipeline:event', handler)
+    return () => ipcRenderer.off('pipeline:event', handler)
   }
 }
 

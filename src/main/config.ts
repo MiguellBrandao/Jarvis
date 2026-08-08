@@ -1,0 +1,145 @@
+import { existsSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { app } from 'electron'
+
+export interface JarvisConfig {
+  gemini: { apiKey: string; model: string }
+  fish: { apiKey: string; referenceId: string; model: string }
+  /** 'auto' usa o whisper.cpp se estiver instalado, senão o Gemini. */
+  stt: { provider: 'auto' | 'whisper.cpp' | 'gemini' }
+  /** Código ISO para o STT. 'pt' cobre pt-PT. */
+  language: string
+  systemPrompt: string
+  /** Interromper a resposta quando o utilizador começa a falar por cima. */
+  bargeIn: boolean
+}
+
+/**
+ * O system prompt pede explicitamente uma primeira frase curta. Isso não é
+ * estilo: a latência percebida é o tempo de sintetizar a *primeira* frase, e
+ * "Sim, claro." sintetiza-se em ~200 ms enquanto um parágrafo demora segundos.
+ */
+const DEFAULT_SYSTEM_PROMPT = `És o Jarvis, um assistente de voz pessoal. Falas português de Portugal.
+
+Regras:
+- A tua resposta vai ser lida em voz alta. Escreve para ser ouvido, não lido: sem markdown, sem listas com marcadores, sem emojis, sem código.
+- Começa SEMPRE por uma frase curta e direta. Só depois desenvolves, se for preciso.
+- Sê conciso. Duas ou três frases na maioria dos casos.
+- Se não souberes, diz que não sabes.`
+
+const DEFAULTS: JarvisConfig = {
+  // Não existe nenhum ID `gemini-3-flash`: o da geração 3 chama-se
+  // `gemini-3-flash-preview`. Este é o flash estável mais recente que a API
+  // lista. Corre `npm run check:gemini` para ver o que a tua chave alcança.
+  gemini: { apiKey: '', model: 'gemini-3.5-flash' },
+  fish: { apiKey: '', referenceId: '', model: 's2.1-pro' },
+  stt: { provider: 'auto' },
+  language: 'pt',
+  systemPrompt: DEFAULT_SYSTEM_PROMPT,
+  bargeIn: true
+}
+
+let cached: JarvisConfig | null = null
+let dotEnvLoaded = false
+
+function configPath(): string {
+  return join(app.getPath('userData'), 'config.json')
+}
+
+/**
+ * Carrega o `.env` da raiz do projeto para o `process.env`.
+ *
+ * O Node não faz isto sozinho — sem esta função um `.env` fica simplesmente a
+ * ser ignorado. Variáveis já definidas no shell ganham ao ficheiro, para
+ * `GEMINI_MODEL=outro npm run dev` continuar a funcionar.
+ */
+function loadDotEnv(): void {
+  if (dotEnvLoaded) return
+  dotEnvLoaded = true
+
+  const path = join(app.getAppPath(), '.env')
+  if (!existsSync(path)) return
+
+  try {
+    for (const rawLine of readFileSync(path, 'utf8').split('\n')) {
+      const line = rawLine.trim()
+      if (!line || line.startsWith('#')) continue
+
+      const eq = line.indexOf('=')
+      if (eq === -1) continue
+
+      const key = line.slice(0, eq).replace(/^export\s+/, '').trim()
+      if (!key || key in process.env) continue
+
+      let value = line.slice(eq + 1).trim()
+      // Tira aspas envolventes, se as houver.
+      if (value.length >= 2 && /^(".*"|'.*')$/s.test(value)) value = value.slice(1, -1)
+
+      process.env[key] = value
+    }
+  } catch (error) {
+    console.warn('[jarvis] não consegui ler o .env:', error)
+  }
+}
+
+/** Deep merge raso — só precisamos de dois níveis. */
+function merge(base: JarvisConfig, patch: unknown): JarvisConfig {
+  if (typeof patch !== 'object' || patch === null) return base
+  const p = patch as Record<string, unknown>
+  const out = { ...base }
+
+  for (const key of Object.keys(base) as (keyof JarvisConfig)[]) {
+    const value = p[key]
+    if (value === undefined) continue
+    const current = base[key]
+    if (typeof current === 'object' && current !== null && typeof value === 'object') {
+      // @ts-expect-error — merge homogéneo de secções conhecidas
+      out[key] = { ...current, ...value }
+    } else if (typeof value === typeof current) {
+      // @ts-expect-error — idem
+      out[key] = value
+    }
+  }
+
+  return out
+}
+
+export function loadConfig(): JarvisConfig {
+  if (cached) return cached
+
+  loadDotEnv()
+
+  let config = DEFAULTS
+  const path = configPath()
+
+  if (existsSync(path)) {
+    try {
+      config = merge(DEFAULTS, JSON.parse(readFileSync(path, 'utf8')))
+    } catch (error) {
+      console.warn(`[jarvis] config.json inválido, a usar os defaults:`, error)
+    }
+  }
+
+  // As variáveis de ambiente ganham ao ficheiro — é o caminho prático em dev.
+  const env = process.env
+  if (env['GEMINI_API_KEY']) config.gemini.apiKey = env['GEMINI_API_KEY']
+  if (env['GEMINI_MODEL']) config.gemini.model = env['GEMINI_MODEL']
+  if (env['FISH_API_KEY']) config.fish.apiKey = env['FISH_API_KEY']
+  if (env['FISH_REFERENCE_ID']) config.fish.referenceId = env['FISH_REFERENCE_ID']
+
+  cached = config
+  return config
+}
+
+/** Escreve um config.json comentado na primeira execução, para haver o que editar. */
+export function ensureConfigFile(): string {
+  const path = configPath()
+  if (!existsSync(path)) {
+    writeFileSync(path, JSON.stringify(DEFAULTS, null, 2) + '\n', 'utf8')
+  }
+  return path
+}
+
+export function getConfigPath(): string {
+  return configPath()
+}

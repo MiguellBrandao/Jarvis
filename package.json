@@ -1,24 +1,30 @@
 {
   "name": "jarvis",
   "version": "0.1.0",
-  "description": "Jarvis — assistente de voz pessoal com orb 3D",
+  "description": "Jarvis \u2014 assistente de voz pessoal com orb 3D",
   "main": "./out/main/index.js",
-  "author": "Miguel Brandão",
+  "author": "Miguel Brand\u00e3o",
   "license": "MIT",
   "private": true,
-  "_comment_type": "Sem \"type\": \"module\" de propósito — o main do Electron 43 não expõe named exports ESM do módulo 'electron', e os módulos nativos da fase 1 (onnxruntime-node, uiohook-napi) são CJS. O renderer é bundled pelo Vite e não é afetado.",
+  "_comment_type": "Sem \"type\": \"module\" de prop\u00f3sito \u2014 o main do Electron 43 n\u00e3o exp\u00f5e named exports ESM do m\u00f3dulo 'electron', e os m\u00f3dulos nativos da fase 1 (onnxruntime-node, uiohook-napi) s\u00e3o CJS. O renderer \u00e9 bundled pelo Vite e n\u00e3o \u00e9 afetado.",
   "scripts": {
+    "predev": "node scripts/copy-vad-assets.mjs",
     "dev": "electron-vite dev",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
+    "test": "node --test \"src/**/*.test.mts\"",
+    "prebuild": "node scripts/copy-vad-assets.mjs",
     "build": "npm run typecheck && electron-vite build",
     "build:mac": "npm run build && electron-builder --mac",
     "start": "electron-vite preview",
-    "gen:tray": "node scripts/generate-tray-icon.mjs"
+    "gen:tray": "node scripts/generate-tray-icon.mjs",
+    "setup:whisper": "bash scripts/setup-whisper.sh",
+    "check:gemini": "node scripts/check-gemini.mjs"
   },
   "dependencies": {
     "@electron-toolkit/preload": "^3.0.2",
     "@electron-toolkit/utils": "^4.0.0",
     "@react-three/fiber": "^9.7.0",
+    "@ricky0123/vad-web": "^0.0.30",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
     "three": "^0.185.1"

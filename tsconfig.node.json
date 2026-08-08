@@ -13,6 +13,9 @@
     "esModuleInterop": true,
     "resolveJsonModule": true,
     "isolatedModules": true,
-    "noEmit": true
+    "noEmit": true,
+    // Os testes correm no runner do Node com type stripping, que exige o
+    // caminho real do ficheiro (`./x.ts`) e não o `.js` que o bundler resolve.
+    "allowImportingTsExtensions": true
   }
 }

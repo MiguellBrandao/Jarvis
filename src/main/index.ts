@@ -1,6 +1,8 @@
-import { app, globalShortcut, ipcMain } from 'electron'
+import { app, globalShortcut, ipcMain, shell } from 'electron'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import { ORB_STATES, type OrbState } from '../shared/orb.js'
+import { ensureConfigFile, getConfigPath } from './config.js'
+import { Orchestrator } from './pipeline/orchestrator.js'
 import {
   createOrbWindow,
   getWindow,
@@ -11,13 +13,17 @@ import {
 } from './window.js'
 import { HOTKEY, registerShortcuts, syncEscapeWithWindow, unregisterShortcuts } from './shortcuts.js'
 import { createTray, refreshTrayMenu } from './tray.js'
-import { isCaptureMode, runCapture } from './devCapture.js'
+import { isCaptureMode, isolateCaptureInstance, runCapture } from './devCapture.js'
 
 // Só uma instância — um segundo arranque limita-se a mostrar o orb existente.
 // `app.quit()` é assíncrono e não interrompe este módulo, por isso o resto tem
 // de ficar mesmo dentro do else: caso contrário a segunda instância ainda
 // chegava a criar janela e tray antes de sair.
-if (!app.requestSingleInstanceLock()) {
+if (isCaptureMode()) {
+  // A captura corre em paralelo com uma instância normal, sem lhe tocar.
+  isolateCaptureInstance()
+  main()
+} else if (!app.requestSingleInstanceLock()) {
   app.exit(0)
 } else {
   main()
@@ -41,14 +47,44 @@ function main(): void {
       optimizer.watchWindowShortcuts(window)
     })
 
+    ensureConfigFile()
+
     const win = createOrbWindow()
-    const tray = createTray()
-    registerShortcuts({ onVisibilityChange: () => refreshTrayMenu() })
-    registerIpc()
 
     if (is.dev) {
+      win.webContents.on('console-message', (event) => {
+        console.log(`[renderer:${event.level}] ${event.message}`)
+      })
+    }
+
+    // O estado do pipeline viaja dentro do próprio evento; o canal `orb:state`
+    // fica reservado ao estado que vem da janela (atalho, tray, captura).
+    const orchestrator = new Orchestrator((event) => {
+      if (win.isDestroyed()) return
+      win.webContents.send('pipeline:event', event)
+    })
+
+    const tray = createTray({ clearHistory: () => orchestrator.clearHistory() })
+    registerShortcuts({
+      onVisibilityChange: (visible) => {
+        // Esconder o orb a meio de uma resposta cala o Jarvis.
+        if (!visible) orchestrator.cancel()
+        refreshTrayMenu()
+      }
+    })
+    registerIpc(orchestrator)
+
+    if (is.dev) {
+      const status = orchestrator.status()
       console.log(
         `[jarvis] tray=${!tray.isDestroyed()} atalho=${globalShortcut.isRegistered(HOTKEY)} (${HOTKEY})`
+      )
+      // Só a presença das chaves, nunca o valor.
+      console.log(
+        `[jarvis] gemini=${status.hasGeminiKey ? 'ok' : 'em falta'} (${status.geminiModel})` +
+          ` fish=${status.hasFishKey ? 'ok' : 'em falta'}` +
+          ` voz=${status.hasFishVoice ? 'ok' : 'default'}` +
+          ` stt=${status.sttProvider}`
       )
 
       // Em dev abrimos logo o orb — poupa carregar no atalho a cada reload.
@@ -61,7 +97,7 @@ function main(): void {
   })
 }
 
-function registerIpc(): void {
+function registerIpc(orchestrator: Orchestrator): void {
   /**
    * Click-through: o renderer avisa quando o rato entra/sai de uma zona
    * marcada com [data-interactive]. Sem isto, o quadrado inteiro da janela
@@ -72,6 +108,7 @@ function registerIpc(): void {
   })
 
   ipcMain.on('orb:hide', () => {
+    orchestrator.cancel()
     hideOrb()
     syncEscapeWithWindow()
     refreshTrayMenu()
@@ -84,4 +121,18 @@ function registerIpc(): void {
   })
 
   ipcMain.handle('orb:is-visible', () => getWindow()?.isVisible() ?? false)
+
+  ipcMain.on('pipeline:utterance', (_event, wav: unknown) => {
+    if (wav instanceof Uint8Array) void orchestrator.handleUtterance(wav)
+  })
+
+  ipcMain.on('pipeline:cancel', () => orchestrator.cancel())
+
+  ipcMain.on('pipeline:playback-finished', () => orchestrator.notifyPlaybackFinished())
+
+  ipcMain.handle('pipeline:status', () => orchestrator.status())
+
+  ipcMain.handle('pipeline:open-config', async () => {
+    await shell.openPath(getConfigPath())
+  })
 }

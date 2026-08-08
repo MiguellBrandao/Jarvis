@@ -23,9 +23,25 @@ export function isCaptureMode(): boolean {
   return Boolean(process.env['JARVIS_CAPTURE_DIR'])
 }
 
+/**
+ * Isola a instância de captura da que o utilizador possa ter aberta: userData
+ * próprio e sem participar no single-instance lock. Sem isto, uma captura
+ * lançada com o Jarvis já aberto saía em silêncio com código 0 — que parece
+ * sucesso e não produz imagem nenhuma.
+ *
+ * Tem de correr antes do `app.whenReady()`.
+ */
+export function isolateCaptureInstance(): void {
+  app.setPath('userData', join(app.getPath('temp'), 'jarvis-capture'))
+}
+
 export async function runCapture(win: BrowserWindow): Promise<void> {
   const dir = process.env['JARVIS_CAPTURE_DIR']!
   mkdirSync(dir, { recursive: true })
+
+  // Sem microfone nem resposta a tocar os níveis seriam zero e o orb ficava
+  // parado; a simulação devolve envelopes de fala plausíveis.
+  await win.webContents.executeJavaScript('window.__jarvisSimulate?.(true)')
 
   for (const state of ORB_STATES) {
     win.webContents.send('orb:state', state)
@@ -43,7 +59,9 @@ export async function runCapture(win: BrowserWindow): Promise<void> {
     }
   }
 
-  await win.webContents.executeJavaScript("document.body.style.background = 'transparent'")
+  await win.webContents.executeJavaScript(
+    "document.body.style.background = 'transparent'; window.__jarvisSimulate?.(false)"
+  )
   console.log(`[jarvis] capturas em ${dir}`)
   app.quit()
 }

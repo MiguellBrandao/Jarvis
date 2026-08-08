@@ -6,3 +6,7 @@ dist/
 .DS_Store
 .env
 .env.local
+src/renderer/public/vad/
+src/renderer/src/vendor/
+resources/whisper/
+.cache/

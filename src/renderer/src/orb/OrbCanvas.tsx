@@ -1,7 +1,7 @@
 import { useEffect, useMemo } from 'react'
 import { Canvas, useThree } from '@react-three/fiber'
 import type { OrbState } from '../../../shared/orb.js'
-import { SimulatedLevelSource } from '../audio/levels.js'
+import type { LevelSource } from '../audio/levels.js'
 import { Orb } from './Orb.js'
 import { ORB_THEME } from './theme.js'
 
@@ -22,7 +22,7 @@ function IdleTicker(): null {
 
 interface OrbCanvasProps {
   state: OrbState
-  levels: SimulatedLevelSource
+  levels: LevelSource
 }
 
 export function OrbCanvas({ state, levels }: OrbCanvasProps): React.JSX.Element {

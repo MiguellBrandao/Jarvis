@@ -93,7 +93,7 @@ function positionOnActiveDisplay(target: BrowserWindow): void {
   })
 }
 
-export function showOrb(state: OrbState = 'listening'): void {
+export function showOrb(state: OrbState = 'idle'): void {
   if (!win) return
   positionOnActiveDisplay(win)
   win.showInactive() // mostra sem roubar o foco

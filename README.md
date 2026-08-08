@@ -6,20 +6,24 @@ ouve, pensa e responde com uma voz clonada.
 O desenho completo — visual, pipeline de áudio, escolha de modelos, orçamento de
 latência e packaging — está em [docs/IDEACAO.md](docs/IDEACAO.md).
 
-## Estado: Fase 0 — esqueleto visual
+## Estado: Fase 1 — falar e ser respondido
+
+```
+mic → Silero VAD → STT → Gemini → chunker por frase → Fish Audio → playback
+```
 
 O que já existe:
 
-- Janela HUD transparente, sem moldura, `type: 'panel'` (flutua sobre apps em
-  fullscreen e aparece em todos os Spaces)
-- Click-through seletivo — os cliques atravessam a janela exceto sobre o orb
-- App só de menu bar (sem Dock, sem ⌘Tab), com menu na tray
-- Atalho global `⌥Space` para mostrar/esconder, `Esc` para fechar
-- Orb 3D em GLSL com os cinco estados (`idle`, `listening`, `thinking`,
-  `speaking`, `error`) e transições interpoladas
-- Níveis de áudio **simulados** — o pipeline real entra na fase 1
-
-Ainda **não** há microfone, STT, LLM nem TTS.
+- HUD transparente always-on-top, click-through seletivo, app só de menu bar,
+  atalho `⌥Space` (fase 0)
+- Microfone contínuo com **Silero VAD** a decidir quando acabaste de falar
+- **STT** local com whisper.cpp, ou via Gemini se o whisper não estiver instalado
+- **Gemini** em streaming, com histórico de conversa
+- **Chunker por frase**: a primeira frase vai para o TTS enquanto o modelo ainda
+  escreve a segunda. É o que torna a latência suportável
+- **Fish Audio** para a voz, com fila de reprodução reordenada por índice
+- **Barge-in**: falar por cima do Jarvis cala-o e começa um turno novo
+- Orb ligado a `AnalyserNode` reais — mexe-se com a tua voz e com a resposta
 
 ## Arrancar
 
@@ -28,22 +32,84 @@ npm install
 npm run dev
 ```
 
-O orb abre sozinho em dev. Usa o painel de debug (ou o menu da tray) para
-percorrer os estados.
+> **Se correres a partir de um terminal dentro do VS Code** e a app rebentar com
+> `Cannot read properties of undefined (reading 'isPackaged')`: o processo herdou
+> `ELECTRON_RUN_AS_NODE=1`, que faz o Electron arrancar como Node puro. Usa
+> `env -u ELECTRON_RUN_AS_NODE npm run dev`.
 
-> **Se estiveres a correr a partir de um terminal dentro do VS Code** e a app
-> rebentar com `Cannot read properties of undefined (reading 'isPackaged')`:
-> o processo herdou `ELECTRON_RUN_AS_NODE=1`, que faz o Electron arrancar como
-> Node puro. Corre `env -u ELECTRON_RUN_AS_NODE npm run dev`.
+## Configuração
+
+Na primeira execução é criado um `config.json` em
+`~/Library/Application Support/jarvis/`. Abre-o pelo menu da tray
+(**Abrir config.json…**) ou pelo botão no aviso da própria HUD.
+
+```jsonc
+{
+  "gemini": { "apiKey": "…", "model": "gemini-3.5-flash" },
+  "fish":   { "apiKey": "…", "referenceId": "…", "model": "s2.1-pro" },
+  "stt":    { "provider": "auto" },   // auto | whisper.cpp | gemini
+  "language": "pt",
+  "bargeIn": true
+}
+```
+
+Em alternativa, um `.env` na raiz do projeto (ver [`.env.example`](.env.example)):
+
+```bash
+cp .env.example .env
+```
+
+Precedência: **shell › `.env` › `config.json`**. Ou seja, `GEMINI_MODEL=outro npm run dev`
+sobrepõe-se ao `.env`, que por sua vez se sobrepõe ao `config.json`.
+
+### 1. Gemini
+
+Chave em [aistudio.google.com](https://aistudio.google.com/apikey).
+
+Os IDs não são adivinháveis — **não existe `gemini-3-flash`**; o da geração 3
+chama-se `gemini-3-flash-preview`. Em vez de tentar à sorte:
+
+```bash
+npm run check:gemini
+```
+
+Lista os modelos que a tua chave alcança e diz se o configurado existe. À data,
+os candidatos razoáveis são `gemini-3.5-flash`, `gemini-3.6-flash` e
+`gemini-3-flash-preview`.
+
+### 2. Fish Audio (a voz)
+
+1. Cria conta em [fish.audio](https://fish.audio) — o free tier inclui clonagem.
+2. Clona a tua voz e copia o **reference ID** do modelo criado.
+3. Mete a API key e o reference ID no `config.json`.
+
+Sem `referenceId` o Jarvis usa a voz default da Fish — útil para testar o
+pipeline antes de teres o clone pronto.
+
+### 3. STT local (opcional, recomendado)
+
+```bash
+npm run setup:whisper
+```
+
+Compila o whisper.cpp com Metal e descarrega o `large-v3-turbo` (~1,7 GB no
+total) para `resources/whisper/`. A partir daí a transcrição é local: sem custo,
+sem rede, e com o português de Portugal bastante melhor servido do que pelo
+fallback via Gemini.
+
+Requer `git`, `cmake` e as Command Line Tools (`xcode-select --install`).
 
 ## Comandos
 
 | | |
 |---|---|
 | `npm run dev` | Dev com HMR no renderer |
-| `npm run typecheck` | TypeScript (main + preload, e renderer) |
+| `npm test` | Testes (chunker por frase) |
+| `npm run typecheck` | TypeScript |
 | `npm run build` | Typecheck + bundle para `out/` |
 | `npm run build:mac` | `.dmg` arm64 em `dist/` |
+| `npm run check:gemini` | Lista os modelos Gemini disponíveis |
+| `npm run setup:whisper` | Instala o STT local |
 | `npm run gen:tray` | Regenera os ícones da menu bar |
 
 ## Afinar o orb sem olhar para o ecrã
@@ -54,38 +120,48 @@ JARVIS_CAPTURE_DIR=/tmp/orb npm run dev
 
 Percorre os cinco estados, fotografa cada um sobre fundo escuro e sobre fundo
 claro (a HUD flutua sobre conteúdo arbitrário, tem de se ler nos dois), grava os
-PNGs e sai.
+PNGs e sai. Corre numa instância isolada, por isso funciona com o Jarvis já
+aberto.
 
-Os knobs visuais estão em dois sítios:
-
-- [`src/renderer/src/orb/theme.ts`](src/renderer/src/orb/theme.ts) — cores,
-  relevo, velocidade e halo de cada estado
-- [`src/renderer/src/orb/shaders.ts`](src/renderer/src/orb/shaders.ts) — a
-  iluminação e o deslocamento por ruído
+Os knobs visuais estão em
+[`orb/theme.ts`](src/renderer/src/orb/theme.ts) (cores, relevo, halo por estado)
+e [`orb/shaders.ts`](src/renderer/src/orb/shaders.ts) (iluminação e ruído).
+As variantes já avaliadas estão em [docs/orb/](docs/orb/).
 
 ## Estrutura
 
 ```
 src/
-├── main/          processo principal: janela, tray, atalhos, IPC
-├── preload/       ponte contextIsolated (window.jarvis)
-├── shared/        tipos partilhados entre main e renderer
-└── renderer/      React + React Three Fiber
-    └── src/orb/   o orb: shaders GLSL, tema por estado
+├── main/              processo principal
+│   ├── services/      gemini, stt, tts — tudo o que fala com a rede
+│   ├── pipeline/      orquestrador + chunker por frase
+│   └── config.ts      chaves de API
+├── preload/           ponte contextIsolated (window.jarvis)
+├── shared/            tipos partilhados entre main e renderer
+└── renderer/          React + React Three Fiber
+    ├── audio/         microfone, VAD, fila de reprodução, níveis
+    └── orb/           shaders GLSL, tema por estado
 ```
+
+O renderer trata do áudio de entrada e saída e do orb. Todos os segredos e todas
+as chamadas de rede vivem no main — o renderer nunca vê uma API key.
 
 ## Notas de arquitetura
 
 **Sem `"type": "module"`.** O main do Electron 43 não expõe named exports ESM do
-módulo `electron`, e os módulos nativos que a fase 1 vai precisar
-(`onnxruntime-node`, `uiohook-napi`) são CJS. Main e preload compilam para CJS;
-o renderer é bundled pelo Vite e não é afetado.
+módulo `electron`, e os módulos nativos são CJS. Main e preload compilam para
+CJS; o renderer é bundled pelo Vite e não é afetado.
 
-**Sem pós-processamento.** O halo é um `radial-gradient` em CSS por trás do
-canvas em vez de `Bloom` no `EffectComposer` — o pós-processamento com fundo
-transparente tende a devolver um retângulo preto, e o gradiente custa
-praticamente nada.
+**O WASM do onnxruntime é importado com `?url`, não servido de `public/`.**
+O onnxruntime faz `import()` dinâmico do seu glue `.mjs`, e o dev server do Vite
+recusa servir módulos a partir de `public/`. O modelo do Silero e o AudioWorklet
+continuam em `public/` porque são carregados por `fetch` e `addModule`.
+Ver [`scripts/copy-vad-assets.mjs`](scripts/copy-vad-assets.mjs).
+
+**Sem pós-processamento no orb.** O halo é um `radial-gradient` em CSS por trás
+do canvas em vez de `Bloom` no `EffectComposer` — o pós-processamento com fundo
+transparente tende a devolver um retângulo preto.
 
 **O canvas tem `pointer-events: none`.** É o que permite ao `elementFromPoint`
-chegar ao círculo de hit-test por baixo, que é quem decide onde a janela deixa
-de ser click-through.
+chegar ao círculo de hit-test por baixo, que decide onde a janela deixa de ser
+click-through.

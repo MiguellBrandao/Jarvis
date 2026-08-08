@@ -1,25 +1,25 @@
 import type { OrbState } from '../../../shared/orb.js'
 
-/**
- * A "pill" por baixo do orb: transcrição do utilizador e resposta do Jarvis.
- * Na fase 0 mostra texto de exemplo por estado — serve para avaliar a
- * legibilidade por cima de fundos claros e escuros.
- */
-const PLACEHOLDER: Record<OrbState, { role?: 'user' | 'jarvis'; text: string } | null> = {
-  idle: null,
-  listening: { role: 'user', text: 'a ouvir…' },
-  thinking: { role: 'user', text: 'que tempo faz amanhã em Lisboa?' },
-  speaking: { role: 'jarvis', text: 'Amanhã em Lisboa: 24 graus e céu limpo.' },
-  error: { role: 'jarvis', text: 'Não consegui ligar-me. Verifica a rede.' }
+interface CaptionProps {
+  state: OrbState
+  transcript: string
+  reply: string
 }
 
-export function Caption({ state }: { state: OrbState }): React.JSX.Element | null {
-  const caption = PLACEHOLDER[state]
-  if (!caption) return null
+/**
+ * A "pill" por baixo do orb. Mostra o que o utilizador disse enquanto o Jarvis
+ * pensa, e a resposta à medida que ela é gerada.
+ */
+export function Caption({ state, transcript, reply }: CaptionProps): React.JSX.Element | null {
+  if (state === 'listening') {
+    return <div className="caption caption--user">a ouvir…</div>
+  }
+
+  // Durante a fala mostramos a resposta; a pensar, mostramos o que foi ouvido.
+  const text = state === 'speaking' || reply ? reply : transcript
+  if (!text) return null
 
   return (
-    <div className={`caption caption--${caption.role ?? 'jarvis'}`} key={state}>
-      {caption.text}
-    </div>
+    <div className={`caption caption--${reply ? 'jarvis' : 'user'}`}>{text}</div>
   )
 }

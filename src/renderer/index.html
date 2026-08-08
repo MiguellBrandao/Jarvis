@@ -3,10 +3,15 @@
   <head>
     <meta charset="UTF-8" />
     <title>Jarvis</title>
-    <!-- A HUD não carrega recursos remotos. -->
+    <!--
+      A HUD não carrega recursos remotos: o modelo do Silero VAD e o WASM do
+      onnxruntime são servidos pela própria app. O 'wasm-unsafe-eval' é o que
+      permite instanciar esse WASM — sem ele o VAD não arranca.
+      As chamadas de rede (Gemini, Fish Audio) vivem todas no processo main.
+    -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'"
+      content="default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob:; connect-src 'self' blob:; worker-src 'self' blob:"
     />
   </head>
   <body>
