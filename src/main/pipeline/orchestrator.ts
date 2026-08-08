@@ -5,6 +5,8 @@ import { streamGenerate, type GeminiTurn } from '../services/gemini.js'
 import { createSttProvider, isWhisperInstalled } from '../services/stt.js'
 import { createTtsProvider } from '../services/tts.js'
 import { log, logError, mark, since } from '../log.js'
+import { record } from '../recorder.js'
+import { audioContextFor } from '../services/audioWindow.js'
 import { SentenceChunker } from './sentenceChunker.js'
 
 /** Quantos turnos de conversa manter no contexto. */
@@ -49,8 +51,13 @@ export class Orchestrator {
   }
 
   audioConfig(): AudioConfig {
-    const { vad } = loadConfig()
-    return { redemptionMs: vad.redemptionMs, prefetchStt: vad.prefetchStt }
+    const { vad, debug } = loadConfig()
+    return {
+      redemptionMs: vad.redemptionMs,
+      prefetchStt: vad.prefetchStt,
+      record: debug.recordUtterances,
+      nearMissThreshold: vad.nearMissThreshold
+    }
   }
 
   /**
@@ -219,6 +226,16 @@ export class Orchestrator {
     } else {
       transcript = await stt.transcribe(wav, config.language, signal)
       log(`turno ${turnId}: stt ${since('stt')}ms → ${JSON.stringify(transcript)}`)
+    }
+    if (config.debug.recordUtterances) {
+      record(wav, {
+        kind: 'utterance',
+        durationMs: Math.round(Number(seconds) * 1000),
+        maxSpeechProb: 0,
+        transcript,
+        sttMs: since('stt'),
+        audioCtx: audioContextFor(Number(seconds))
+      })
     }
     if (signal.aborted) return
 

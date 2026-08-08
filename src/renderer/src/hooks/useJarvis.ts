@@ -48,6 +48,9 @@ export function useJarvis(): JarvisSession {
   // Estado vindo da janela: atalho global, menu da tray, utilitário de captura.
   useEffect(() => window.jarvis.onState(apply), [apply])
 
+  // A tray pode ligar a gravação com o microfone já aberto.
+  useEffect(() => window.jarvis.onAudioConfig((next) => mic.current?.setConfig(next)), [])
+
   // Gancho para o utilitário de captura (`JARVIS_CAPTURE_DIR`) pôr o orb em
   // movimento sem haver microfone nem áudio a tocar.
   useEffect(() => {
@@ -128,6 +131,7 @@ export function useJarvis(): JarvisSession {
             },
             onPrefetch: (id, wav) => window.jarvis.prefetchStt(id, wav),
             onPrefetchDiscard: () => window.jarvis.discardPrefetch(),
+            onRecording: (wav, meta) => window.jarvis.record(wav, meta),
             onUtterance: (wav, prefetchId) => {
               // O par deste log é o `turno N: ... bytes` do main. Se este
               // aparecer sozinho, a mensagem perdeu-se na fronteira IPC.

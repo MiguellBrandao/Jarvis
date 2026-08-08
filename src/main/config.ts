@@ -38,6 +38,23 @@ export interface JarvisConfig {
      * quase; se a pessoa retomar a fala, deita-se fora.
      */
     prefetchStt: boolean
+    /**
+     * Confiança mínima do Silero para o áudio valer a pena ser guardado quando
+     * a gravação está ligada. Fica abaixo do `positiveSpeechThreshold` de
+     * propósito: o caso que interessa apanhar é justamente a fala que o VAD
+     * *não* reconheceu.
+     */
+    nearMissThreshold: number
+  }
+  debug: {
+    /**
+     * Guarda em disco cada utterance, cada descarte do VAD e cada fala que o
+     * VAD não chegou a reconhecer, com a transcrição respetiva.
+     *
+     * Serve para afinar contra gravações reais em vez de áudio sintético — que
+     * é limpo, tem sempre a mesma voz e nunca reproduz os casos que falham.
+     */
+    recordUtterances: boolean
   }
 }
 
@@ -64,7 +81,8 @@ const DEFAULTS: JarvisConfig = {
   language: 'pt',
   systemPrompt: DEFAULT_SYSTEM_PROMPT,
   bargeIn: true,
-  vad: { redemptionMs: 250, prefetchStt: true }
+  vad: { redemptionMs: 250, prefetchStt: true, nearMissThreshold: 0.3 },
+  debug: { recordUtterances: false }
 }
 
 let cached: JarvisConfig | null = null
@@ -155,9 +173,21 @@ export function loadConfig(): JarvisConfig {
   if (env['FISH_API_KEY']) config.fish.apiKey = env['FISH_API_KEY']
   if (env['FISH_MODEL']) config.fish.model = env['FISH_MODEL']
   if (env['FISH_REFERENCE_ID']) config.fish.referenceId = env['FISH_REFERENCE_ID']
+  if (env['JARVIS_RECORD']) config.debug.recordUtterances = env['JARVIS_RECORD'] !== '0'
 
   cached = config
   return config
+}
+
+/**
+ * Altera a config e grava-a. Usado pela tray — sem isto, ligar a gravação
+ * exigia editar JSON à mão e reiniciar.
+ */
+export function updateConfig(patch: Partial<JarvisConfig>): JarvisConfig {
+  const next = merge(loadConfig(), patch)
+  cached = next
+  writeFileSync(configPath(), JSON.stringify(next, null, 2) + '\n', 'utf8')
+  return next
 }
 
 /** Escreve um config.json comentado na primeira execução, para haver o que editar. */

@@ -35,6 +35,23 @@ export type PipelineEvent =
 export interface AudioConfig {
   redemptionMs: number
   prefetchStt: boolean
+  /** Guardar áudio em disco para afinar o VAD e o STT contra casos reais. */
+  record: boolean
+  nearMissThreshold: number
+}
+
+/**
+ * Porque é que um bocado de áudio foi guardado.
+ *
+ * `near-miss` é o caso mais valioso: houve som com alguma probabilidade de ser
+ * fala, mas o VAD nunca a reconheceu — é o "não me ouviu" visto de dentro.
+ */
+export type RecordingKind = 'utterance' | 'misfire' | 'near-miss'
+
+export interface RecordingMeta {
+  kind: RecordingKind
+  durationMs: number
+  maxSpeechProb: number
 }
 
 /** Estado da configuração, para o renderer poder avisar o que falta. */

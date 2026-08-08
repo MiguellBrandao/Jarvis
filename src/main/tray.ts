@@ -1,12 +1,16 @@
 import { join } from 'node:path'
 import { app, Menu, nativeImage, shell, Tray } from 'electron'
 import { is } from '@electron-toolkit/utils'
-import { getConfigPath } from './config.js'
+import { getConfigPath, loadConfig, updateConfig } from './config.js'
+import { recordingsRoot } from './recorder.js'
+import { mkdirSync } from 'node:fs'
 import { getWindow, toggleOrb } from './window.js'
 import { HOTKEY_LABEL } from './shortcuts.js'
 
 export interface TrayActions {
   clearHistory: () => void
+  /** Reenvia a config de áudio ao renderer depois de a alterar. */
+  audioConfigChanged: () => void
 }
 
 let tray: Tray | null = null
@@ -53,6 +57,25 @@ export function refreshTrayMenu(): void {
       },
       { type: 'separator' },
       { label: 'Limpar a conversa', click: () => actions?.clearHistory() },
+      {
+        // Grava o que o microfone apanha, incluindo o que o VAD rejeita, para
+        // se poder afinar contra casos reais em vez de áudio sintético.
+        label: 'Gravar para afinação',
+        type: 'checkbox',
+        checked: loadConfig().debug.recordUtterances,
+        click: (item) => {
+          updateConfig({ debug: { recordUtterances: item.checked } })
+          actions?.audioConfigChanged()
+          refreshTrayMenu()
+        }
+      },
+      {
+        label: 'Abrir gravações…',
+        click: () => {
+          mkdirSync(recordingsRoot(), { recursive: true })
+          void shell.openPath(recordingsRoot())
+        }
+      },
       { label: 'Abrir config.json…', click: () => void shell.openPath(getConfigPath()) },
       { type: 'separator' },
       { label: 'Sair', accelerator: 'Command+Q', click: () => app.quit() }

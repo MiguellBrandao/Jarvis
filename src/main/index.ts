@@ -15,6 +15,8 @@ import { HOTKEY, registerShortcuts, syncEscapeWithWindow, unregisterShortcuts } 
 import { createTray, refreshTrayMenu } from './tray.js'
 import { isCaptureMode, isolateCaptureInstance, runCapture } from './devCapture.js'
 import { asBytes, logError } from './log.js'
+import { record } from './recorder.js'
+import type { RecordingMeta } from '../shared/pipeline.js'
 import { stopWhisperServer } from './services/whisperServer.js'
 import {
   isSelfTestMode,
@@ -79,7 +81,14 @@ function main(): void {
       win.webContents.send('pipeline:event', event)
     })
 
-    const tray = createTray({ clearHistory: () => orchestrator.clearHistory() })
+    const tray = createTray({
+      clearHistory: () => orchestrator.clearHistory(),
+      audioConfigChanged: () => {
+        if (!win.isDestroyed()) {
+          win.webContents.send('pipeline:audio-config-changed', orchestrator.audioConfig())
+        }
+      }
+    })
     registerShortcuts({
       onVisibilityChange: (visible) => {
         // Esconder o orb a meio de uma resposta cala o Jarvis.
@@ -161,6 +170,13 @@ function registerIpc(orchestrator: Orchestrator): void {
   ipcMain.on('pipeline:discard-prefetch', () => orchestrator.discardPrefetch())
 
   ipcMain.on('pipeline:warmup', () => void orchestrator.warmup())
+
+  ipcMain.on('pipeline:record', (_event, payload: unknown, meta: unknown) => {
+    const wav = asBytes(payload)
+    if (!wav || typeof meta !== 'object' || meta === null) return
+    const { kind, durationMs, maxSpeechProb } = meta as RecordingMeta
+    record(wav, { kind, durationMs, maxSpeechProb, transcript: null })
+  })
 
   ipcMain.handle('pipeline:audio-config', () => orchestrator.audioConfig())
 
