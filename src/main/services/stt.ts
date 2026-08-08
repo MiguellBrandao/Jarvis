@@ -18,6 +18,11 @@ export interface SttProvider {
   readonly name: SttProviderName
   /** `wav` é WAV PCM 16-bit mono a 16 kHz. */
   transcribe(wav: Uint8Array, language: string, signal: AbortSignal): Promise<string>
+  /**
+   * Prepara o que for preciso antes da primeira frase. Chamado quando o
+   * microfone abre — é a única altura em que há tempo de sobra.
+   */
+  warmup?(): Promise<void>
 }
 
 function resourcePath(...parts: string[]): string {
@@ -43,6 +48,16 @@ class WhisperServerProvider implements SttProvider {
 
   transcribe(wav: Uint8Array, language: string, signal: AbortSignal): Promise<string> {
     return getWhisperServer(whisperServerBinary(), whisperModel()).transcribe(wav, language, signal)
+  }
+
+  /**
+   * Carregar 1,6 GB demora ~1,2 s (mais, se o ficheiro não estiver em cache).
+   * Feito à primeira frase, esse tempo aparece todo na primeira resposta;
+   * feito quando o microfone abre, acontece enquanto a pessoa pensa no que
+   * vai dizer.
+   */
+  warmup(): Promise<void> {
+    return getWhisperServer(whisperServerBinary(), whisperModel()).warmup()
   }
 }
 

@@ -110,30 +110,39 @@ export function useJarvis(): JarvisSession {
       try {
         await playback.current?.resume()
 
-        mic.current = await startMicrophone({
-          onSpeechStart: () => {
-            // Falar por cima do Jarvis interrompe-o: a fila cala-se já, e o
-            // utterance que aí vem cancela o turno no main.
-            if (stateRef.current === 'speaking') {
-              playback.current?.reset()
-              window.jarvis.cancel()
+        const audio = await window.jarvis.getAudioConfig()
+
+        mic.current = await startMicrophone(
+          {
+            onSpeechStart: () => {
+              // Falar por cima do Jarvis interrompe-o: a fila cala-se já, e o
+              // utterance que aí vem cancela o turno no main.
+              if (stateRef.current === 'speaking') {
+                playback.current?.reset()
+                window.jarvis.cancel()
+              }
+              apply('listening')
+            },
+            onMisfire: () => {
+              if (stateRef.current === 'listening') apply('idle')
+            },
+            onPrefetch: (id, wav) => window.jarvis.prefetchStt(id, wav),
+            onPrefetchDiscard: () => window.jarvis.discardPrefetch(),
+            onUtterance: (wav, prefetchId) => {
+              // O par deste log é o `turno N: ... bytes` do main. Se este
+              // aparecer sozinho, a mensagem perdeu-se na fronteira IPC.
+              console.log(`[jarvis] utterance ${wav.length} bytes → main`)
+              window.jarvis.sendUtterance(wav, prefetchId)
             }
-            apply('listening')
           },
-          onMisfire: () => {
-            if (stateRef.current === 'listening') apply('idle')
-          },
-          onUtterance: (wav) => {
-            // O par deste log é o `turno N: ... bytes` do main. Se este
-            // aparecer sozinho, a mensagem perdeu-se na fronteira IPC.
-            console.log(`[jarvis] utterance ${wav.length} bytes → main`)
-            window.jarvis.sendUtterance(wav)
-          }
-        })
+          audio
+        )
 
         levels.setMic(mic.current.analyser)
         setMicReady(true)
         setError(null)
+        // Carregar o modelo agora, enquanto ainda não há nada a transcrever.
+        window.jarvis.warmup()
       } catch (e: unknown) {
         const message = e instanceof Error ? e.message : String(e)
         setError(

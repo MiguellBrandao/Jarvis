@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { OrbState } from '../shared/orb.js'
-import type { ConfigStatus, PipelineEvent } from '../shared/pipeline.js'
+import type { AudioConfig, ConfigStatus, PipelineEvent } from '../shared/pipeline.js'
 
 const api = {
   // --- janela ---
@@ -29,9 +29,29 @@ const api = {
 
   // --- pipeline de voz ---
 
-  /** Entrega um utterance fechado pelo VAD. WAV PCM 16-bit mono a 16 kHz. */
-  sendUtterance: (wav: Uint8Array): void => {
-    ipcRenderer.send('pipeline:utterance', wav)
+  /**
+   * Entrega um utterance fechado pelo VAD. WAV PCM 16-bit mono a 16 kHz.
+   * `prefetchId` identifica uma transcrição já iniciada durante o silêncio.
+   */
+  sendUtterance: (wav: Uint8Array, prefetchId: number | null): void => {
+    ipcRenderer.send('pipeline:utterance', wav, prefetchId)
+  },
+
+  /** O silêncio começou: adianta a transcrição sem esperar pela confirmação. */
+  prefetchStt: (id: number, wav: Uint8Array): void => {
+    ipcRenderer.send('pipeline:prefetch', id, wav)
+  },
+
+  /** A fala retomou: deita fora a transcrição adiantada. */
+  discardPrefetch: (): void => {
+    ipcRenderer.send('pipeline:discard-prefetch')
+  },
+
+  getAudioConfig: (): Promise<AudioConfig> => ipcRenderer.invoke('pipeline:audio-config'),
+
+  /** O microfone abriu: prepara o STT enquanto ainda não há nada para transcrever. */
+  warmup: (): void => {
+    ipcRenderer.send('pipeline:warmup')
   },
 
   /** Interrompe o turno em curso (barge-in). */

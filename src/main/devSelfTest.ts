@@ -1,6 +1,8 @@
 import { readFileSync } from 'node:fs'
 import { app, type BrowserWindow } from 'electron'
 import type { PipelineEvent } from '../shared/pipeline.js'
+import { loadConfig } from './config.js'
+import type { Orchestrator } from './pipeline/orchestrator.js'
 import { log, logError } from './log.js'
 
 /**
@@ -44,7 +46,10 @@ export function observeSelfTest(event: PipelineEvent): void {
   if (event.type === 'error' && event.fatal) finish(false)
 }
 
-export async function runSelfTest(win: BrowserWindow): Promise<void> {
+export async function runSelfTest(
+  win: BrowserWindow,
+  orchestrator: Orchestrator
+): Promise<void> {
   const path = process.env['JARVIS_SELFTEST']!
 
   let wav: Buffer
@@ -56,16 +61,34 @@ export async function runSelfTest(win: BrowserWindow): Promise<void> {
     return
   }
 
-  log(`self-test: ${wav.length} bytes de ${path}, ${RUNS} volta(s)`)
+  log(
+    `self-test: ${wav.length} bytes de ${path}, ${RUNS} volta(s), ` +
+      `redemption ${loadConfig().vad.redemptionMs}ms, prefetch ${loadConfig().vad.prefetchStt}`
+  )
 
-  // O base64 atravessa o executeJavaScript sem problemas de encoding; o
-  // Uint8Array é reconstruído do lado do renderer.
+  const { vad } = loadConfig()
+
+  // Na app a sério, o modelo carrega enquanto a pessoa decide o que dizer.
+  // Sem esperar aqui, a primeira volta media o carregamento em vez do pipeline.
+  await orchestrator.warmup()
+
+  // Reproduz a sequência real: o silêncio começa, a transcrição arranca, e só
+  // `redemptionMs` depois é que o VAD confirma o fim da frase. Sem isto o
+  // self-test media um caminho que já não é o que a app percorre.
   const send = `
-    (() => {
+    (async () => {
       const binary = atob(${JSON.stringify(wav.toString('base64'))})
       const bytes = new Uint8Array(binary.length)
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-      window.jarvis.sendUtterance(bytes)
+
+      const prefetch = ${vad.prefetchStt ? 'true' : 'false'}
+      let id = null
+      if (prefetch) {
+        id = Date.now() % 100000
+        window.jarvis.prefetchStt(id, bytes)
+        await new Promise((r) => setTimeout(r, ${vad.redemptionMs}))
+      }
+      window.jarvis.sendUtterance(bytes, id)
     })()
   `
 

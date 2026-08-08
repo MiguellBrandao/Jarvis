@@ -107,7 +107,7 @@ function main(): void {
         showOrb('idle')
         refreshTrayMenu()
         if (isCaptureMode()) void runCapture(win)
-        else if (isSelfTestMode()) void runSelfTest(win)
+        else if (isSelfTestMode()) void runSelfTest(win, orchestrator)
       })
     }
   })
@@ -138,7 +138,7 @@ function registerIpc(orchestrator: Orchestrator): void {
 
   ipcMain.handle('orb:is-visible', () => getWindow()?.isVisible() ?? false)
 
-  ipcMain.on('pipeline:utterance', (_event, payload: unknown) => {
+  ipcMain.on('pipeline:utterance', (_event, payload: unknown, prefetchId: unknown) => {
     const wav = asBytes(payload)
     if (!wav) {
       logError(
@@ -146,8 +146,23 @@ function registerIpc(orchestrator: Orchestrator): void {
       )
       return
     }
-    void orchestrator.handleUtterance(wav)
+    void orchestrator.handleUtterance(
+      wav,
+      typeof prefetchId === 'number' ? prefetchId : undefined
+    )
   })
+
+  ipcMain.on('pipeline:prefetch', (_event, id: unknown, payload: unknown) => {
+    const wav = asBytes(payload)
+    if (!wav || typeof id !== 'number') return
+    orchestrator.startPrefetch(id, wav)
+  })
+
+  ipcMain.on('pipeline:discard-prefetch', () => orchestrator.discardPrefetch())
+
+  ipcMain.on('pipeline:warmup', () => void orchestrator.warmup())
+
+  ipcMain.handle('pipeline:audio-config', () => orchestrator.audioConfig())
 
   ipcMain.on('pipeline:cancel', () => orchestrator.cancel())
 

@@ -1,5 +1,5 @@
 import type { OrbState } from '../../shared/orb.js'
-import type { ConfigStatus, PipelineEvent } from '../../shared/pipeline.js'
+import type { AudioConfig, ConfigStatus, PipelineEvent } from '../../shared/pipeline.js'
 import { loadConfig } from '../config.js'
 import { streamGenerate, type GeminiTurn } from '../services/gemini.js'
 import { createSttProvider, isWhisperInstalled } from '../services/stt.js'
@@ -27,10 +27,81 @@ export class Orchestrator {
   /** Se este turno chegou a mandar áudio, o fim do turno é decidido pelo renderer. */
   private emittedAudio = false
 
+  /**
+   * Transcrição começada antes de o VAD confirmar o fim da frase.
+   *
+   * O VAD espera `redemptionMs` de silêncio para ter a certeza de que a pessoa
+   * acabou de falar. Essa espera era tempo morto; agora é durante ela que o
+   * whisper trabalha. Quando o utterance chega, a transcrição está feita ou
+   * quase — e se a pessoa retomar a fala, deita-se fora.
+   */
+  private prefetch: { id: number; promise: Promise<string>; abort: AbortController } | null = null
+
+  /** O prefetch adotado pelo turno que está prestes a correr. */
+  private pendingPrefetch: { id: number; promise: Promise<string> } | null = null
+
+  private warmedUp = false
+
   constructor(private readonly emit: Emit) {}
 
   getState(): OrbState {
     return this.state
+  }
+
+  audioConfig(): AudioConfig {
+    const { vad } = loadConfig()
+    return { redemptionMs: vad.redemptionMs, prefetchStt: vad.prefetchStt }
+  }
+
+  /**
+   * Prepara o STT antes de haver frases para transcrever. Chamado quando o
+   * microfone abre.
+   */
+  async warmup(): Promise<void> {
+    const provider = createSttProvider(loadConfig())
+    if (!provider?.warmup) return
+
+    // Chamado de dois sítios (o renderer quando o microfone abre, e o
+    // self-test): o servidor por baixo já é idempotente, isto só evita
+    // anunciar o mesmo arranque duas vezes.
+    const first = !this.warmedUp
+    this.warmedUp = true
+    if (first) mark('warmup')
+
+    try {
+      await provider.warmup()
+      if (first) log(`stt pronto em ${since('warmup')}ms`)
+    } catch (error) {
+      this.warmedUp = false
+      logError('warmup do stt falhou:', error)
+    }
+  }
+
+  /**
+   * O renderer viu o silêncio começar. Arranca já a transcrição, sem esperar
+   * pela confirmação do VAD.
+   */
+  startPrefetch(id: number, wav: Uint8Array): void {
+    this.discardPrefetch()
+
+    const config = loadConfig()
+    const stt = createSttProvider(config)
+    if (!stt) return
+
+    const abort = new AbortController()
+    mark(`prefetch:${id}`)
+
+    const promise = stt.transcribe(wav, config.language, abort.signal)
+    // Sem isto, uma rejeição de um prefetch descartado subia como unhandled.
+    promise.catch(() => {})
+
+    this.prefetch = { id, promise, abort }
+  }
+
+  /** A pessoa retomou a fala: o que estava a ser transcrito já não serve. */
+  discardPrefetch(): void {
+    this.prefetch?.abort.abort()
+    this.prefetch = null
   }
 
   status(): ConfigStatus {
@@ -54,6 +125,7 @@ export class Orchestrator {
 
   /** Interrompe o turno em curso. Usado pelo barge-in e ao esconder o orb. */
   cancel(): void {
+    this.discardPrefetch()
     if (!this.abort) return
     this.abort.abort()
     this.abort = null
@@ -62,7 +134,14 @@ export class Orchestrator {
   }
 
   /** Ponto de entrada: o renderer entrega um utterance fechado pelo VAD. */
-  async handleUtterance(wav: Uint8Array): Promise<void> {
+  async handleUtterance(wav: Uint8Array, prefetchId?: number): Promise<void> {
+    // Colhe o prefetch antes do cancel() — o cancel limpa-o.
+    const prefetch =
+      prefetchId !== undefined && this.prefetch?.id === prefetchId ? this.prefetch : null
+    this.prefetch = null
+    if (!prefetch) this.discardPrefetch()
+    this.pendingPrefetch = prefetch
+
     // Um utterance novo cancela sempre o anterior — é isto que faz o barge-in
     // funcionar sem código dedicado.
     if (this.abort) this.cancel()
@@ -124,9 +203,23 @@ export class Orchestrator {
     const seconds = ((wav.length - 44) / 2 / 16_000).toFixed(1)
     log(`turno ${turnId}: ${wav.length} bytes (${seconds}s) → ${stt.name}`)
 
+    // Se a transcrição já arrancou durante o silêncio, aproveita-a: nessa
+    // altura o whisper já teve `redemptionMs` para trabalhar.
+    const prefetch = this.pendingPrefetch
+    this.pendingPrefetch = null
+
     mark('stt')
-    const transcript = await stt.transcribe(wav, config.language, signal)
-    log(`turno ${turnId}: stt ${since('stt')}ms → ${JSON.stringify(transcript)}`)
+    let transcript: string
+    if (prefetch) {
+      transcript = await prefetch.promise
+      log(
+        `turno ${turnId}: stt ${since('stt')}ms (adiantado ${since(`prefetch:${prefetch.id}`)}ms)` +
+          ` → ${JSON.stringify(transcript)}`
+      )
+    } else {
+      transcript = await stt.transcribe(wav, config.language, signal)
+      log(`turno ${turnId}: stt ${since('stt')}ms → ${JSON.stringify(transcript)}`)
+    }
     if (signal.aborted) return
 
     if (!transcript.trim()) {

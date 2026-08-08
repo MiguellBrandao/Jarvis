@@ -140,6 +140,11 @@ class WhisperServer {
     return this.starting
   }
 
+  /** Arranca o servidor sem transcrever nada. */
+  async warmup(): Promise<void> {
+    await this.ensure()
+  }
+
   async transcribe(wav: Uint8Array, language: string, signal: AbortSignal): Promise<string> {
     const port = await this.ensure()
 

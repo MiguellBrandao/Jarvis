@@ -13,7 +13,7 @@
 | **UI** | Janela transparente, frameless, `type: 'panel'`, always-on-top, com orb 3D (R3F + GLSL) | — |
 | **Modos** | A: Orb HUD flutuante (default) · B: Overlay imersivo (opcional) · C: Popover na menu bar (definições) | Os três coexistem, não são exclusivos |
 | **Invocação** | Atalho global (primário) + wake word "Jarvis" (opt-in) + duas palmas (experimental, opt-in) | — |
-| **Endpointing** | Silero VAD (ONNX, in-process) | Live API turn detection |
+| **Endpointing** | Silero VAD (ONNX, in-process), com a **transcrição a correr durante a espera de confirmação** | Live API turn detection |
 | **STT** | `whisper.cpp` large-v3-turbo local, Metal, **em servidor persistente** (o CLI recarrega 1,6 GB por frase) | Deepgram Nova-3 (cloud, streaming) |
 | **Cérebro** | Gemini Flash **com raciocínio desligado** — medido, o raciocínio triplica o tempo até ao primeiro token (§5.1) | — |
 | **TTS (v1)** | **Fish Audio S2**, modelo `s2.1-pro-free` — gera sem saldo. Medido: **490 ms** para a primeira frase curta (ver §4.2) | `s2.1-pro` pago, ou ElevenLabs |
@@ -21,7 +21,7 @@
 | **Truque crítico** | **Streaming por frase**: sintetizar a frase 1 enquanto o LLM ainda gera a frase 2 | Sem isto, TTS local é inutilizável |
 | **Build** | `electron-vite` + `electron-builder`, binários em `extraResources` | — |
 
-**Latência medida no M4 (turno já quente):** ~1,4 s até se ouvir a resposta — STT 333 ms · LLM 320 ms · TTS 400 ms · VAD 380 ms. Ver §5.1.
+**Latência medida no M4 (turno já quente):** **~1,0 s** — VAD 250 ms · STT 85 ms no caminho crítico (transcreve durante o silêncio) · LLM ~400 ms · TTS ~450 ms. Ver §5.1.
 
 ---
 
@@ -436,13 +436,13 @@ Medido no M4, com o pipeline a correr (`JARVIS_SELFTEST_RUNS=3`), Agosto 2026:
 
 | Passo | 1ª vez | Já quente |
 |---|---|---|
-| **VAD endpointing** (fim de fala) | 380 ms | 380 ms |
-| STT (whisper.cpp local) | 1607 ms | **333 ms** |
-| LLM até ao primeiro token | 506 ms | **320 ms** |
-| TTS 1ª frase curta ("Olá.") | 700 ms | **400 ms** |
-| **Até se ouvir a resposta** | ~3,2 s | **~1,4 s** |
+| **VAD endpointing** (fim de fala) | 250 ms | 250 ms |
+| STT — no caminho crítico | 678 ms | **85 ms** |
+| LLM até ao primeiro token | 523 ms | **~400 ms** |
+| TTS 1ª frase curta ("Olá.") | 521 ms | **~450 ms** |
+| **Turno completo** | 2483 ms | **~1,0 s** |
 
-A primeira volta paga o arranque do whisper-server (~1,2 s a carregar 1,6 GB) e o handshake TLS. A partir daí fica estável.
+O modelo carrega quando o microfone abre, não à primeira frase — na app a sério isso acontece enquanto a pessoa decide o que dizer. A primeira volta ainda paga o handshake TLS.
 
 ### Quatro decisões que valeram, todas medidas
 
@@ -458,13 +458,22 @@ A primeira volta paga o arranque do whisper-server (~1,2 s a carregar 1,6 GB) e 
 
 **3. whisper-server em vez de whisper-cli.** O CLI recarrega o modelo de 1,6 GB a cada frase (1,8 s); com o servidor a segurar o modelo em memória, 955 ms.
 
-**4. `audio_ctx` adaptado à duração.** O encoder do Whisper processa sempre uma janela de 30 s, mesmo para uma frase de um segundo, e paga-a por inteiro. Encurtá-la leva os 955 ms a **333 ms**.
+**4. Transcrever durante o silêncio, antes de o VAD confirmar.** O VAD espera `redemptionMs` de silêncio para ter a certeza de que a frase acabou. Essa espera era tempo morto; agora é durante ela que o whisper trabalha. Quando o utterance chega, a transcrição está praticamente feita: **333 ms de STT passam a 85 ms no caminho crítico**. Se a pessoa retomar a fala, o trabalho deita-se fora — é barato, corre em paralelo com uma espera que existiria de qualquer forma.
+
+**5. `redemptionMs` de 380 para 250.** Cada milissegundo aqui é espera pura. Com o ponto 4, encurtá-lo já não é o único ganho — mas continua a ser 130 ms diretos.
+
+**6. `audio_ctx` adaptado à duração.** O encoder do Whisper processa sempre uma janela de 30 s, mesmo para uma frase de um segundo, e paga-a por inteiro. Encurtá-la leva os 955 ms a **333 ms**.
 
 > ⚠️ **Mas tem de ser adaptado, não fixo.** Com 512 frames num áudio de 12 s o modelo entrou em ciclos de repetição (`"por... por... por..."`) **e** demorou 5789 ms — pior do que não encurtar. A falha não é degradação suave, é lixo. Daí a margem de 40% sobre a duração real, e testes que a protegem.
 
 Qualidade a 512 frames, quatro frases curtas em pt-PT contra 768, 1024 e janela completa: três idênticas em todos os valores, a quarta errada em todos — numa delas foi a janela completa que errou.
 
-**O que domina agora:** já nada em particular — STT 333 ms, LLM 320 ms, TTS 400 ms, VAD 380 ms. Para descer mais é preciso mexer na arquitetura: STT em streaming durante a fala (tira os 333 ms do caminho crítico) e um `redemptionMs` mais curto.
+**O que domina agora:** o LLM (~400 ms) e o TTS (~450 ms), ambos idas e voltas à rede. O STT local, que era o maior custo, está praticamente fora do caminho crítico.
+
+Para descer mais:
+- **TTS em streaming** (consumir PCM em vez de esperar pelo mp3 completo da frase) — vale talvez 150–200 ms.
+- **Um modelo mais rápido** no LLM, ou o Live API em modo texto (§1.3).
+- **Modelo de STT quantizado** (`q5_0`, 547 MB): não muda o caminho crítico, mas o arranque a frio desce de ~7 s para ~2 s.
 
 Com o caminho Live API (texto) da §1.3, dá para chegar a **~450–700 ms** — mas só se aceitares o custo de streamar áudio contínuo para a Google.
 

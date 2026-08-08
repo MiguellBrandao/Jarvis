@@ -17,6 +17,8 @@ O que já existe:
 - HUD transparente always-on-top, click-through seletivo, app só de menu bar,
   atalho `⌥Space` (fase 0)
 - Microfone contínuo com **Silero VAD** a decidir quando acabaste de falar
+- **Transcrição adiantada**: começa no primeiro instante de silêncio, em paralelo
+  com a espera de confirmação do VAD. Quando a frase fecha, já está feita
 - **STT** local com whisper.cpp — servidor persistente, para não recarregar o
   modelo de 1,6 GB a cada frase — ou via Gemini se não estiver instalado
 - **Gemini** em streaming, com histórico de conversa
@@ -131,7 +133,7 @@ Injeta o WAV pelo mesmo caminho de um utterance real — renderer, contextBridge
 IPC, orquestrador — e imprime o tempo de cada etapa. `JARVIS_SELFTEST_RUNS=3`
 repete, o que é a única forma de ver a latência com o whisper-server quente.
 
-Medido no M4, turno já quente: STT 333 ms · LLM 320 ms · TTS 400 ms.
+Medido no M4, turno já quente: ~1,0 s (STT 85 ms no caminho crítico · LLM ~400 ms · TTS ~450 ms).
 
 ## Afinar o orb sem olhar para o ecrã
 

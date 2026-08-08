@@ -22,6 +22,23 @@ export interface JarvisConfig {
   systemPrompt: string
   /** Interromper a resposta quando o utilizador começa a falar por cima. */
   bargeIn: boolean
+  vad: {
+    /**
+     * Silêncio necessário para dar a frase por terminada.
+     *
+     * É o custo fixo mais direto da latência percebida: cada milissegundo aqui
+     * é um milissegundo à espera. Baixar demais corta quem faz pausas a pensar.
+     * Com o `prefetch` ligado, esta espera deixa de ser tempo morto — é durante
+     * ela que a transcrição corre.
+     */
+    redemptionMs: number
+    /**
+     * Começar a transcrever assim que o silêncio começa, sem esperar pela
+     * confirmação. Se o silêncio se confirmar, a transcrição já está feita ou
+     * quase; se a pessoa retomar a fala, deita-se fora.
+     */
+    prefetchStt: boolean
+  }
 }
 
 /**
@@ -46,7 +63,8 @@ const DEFAULTS: JarvisConfig = {
   stt: { provider: 'auto' },
   language: 'pt',
   systemPrompt: DEFAULT_SYSTEM_PROMPT,
-  bargeIn: true
+  bargeIn: true,
+  vad: { redemptionMs: 250, prefetchStt: true }
 }
 
 let cached: JarvisConfig | null = null

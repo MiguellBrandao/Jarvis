@@ -5,7 +5,7 @@ import { MicVAD } from '@ricky0123/vad-web'
 // tanto em dev como no build.
 import ortWasmUrl from '../vendor/ort/ort-wasm-simd-threaded.wasm?url'
 import ortMjsUrl from '../vendor/ort/ort-wasm-simd-threaded.mjs?url'
-import { UTTERANCE_SAMPLE_RATE } from '../../../shared/pipeline.js'
+import { UTTERANCE_SAMPLE_RATE, type AudioConfig } from '../../../shared/pipeline.js'
 import { encodeWav } from './wav.js'
 
 /**
@@ -16,17 +16,34 @@ import { encodeWav } from './wav.js'
  */
 const ASSET_BASE = '/vad/'
 
-/**
- * Silêncio necessário para fechar o utterance. É o maior custo fixo de latência
- * de todo o pipeline: baixar torna o Jarvis mais rápido a responder e mais
- * propenso a cortar quem faz pausas a pensar.
- */
-const REDEMPTION_MS = 380
+/** O modelo v5 processa blocos de 512 amostras — 32 ms a 16 kHz. */
+const FRAME_SAMPLES = 512
+const FRAME_MS = (FRAME_SAMPLES / UTTERANCE_SAMPLE_RATE) * 1000
+
+/** Áudio guardado antes do início da fala, para não cortar a primeira sílaba. */
+const PRE_SPEECH_PAD_MS = 250
+const PRE_ROLL_FRAMES = Math.ceil(PRE_SPEECH_PAD_MS / FRAME_MS)
+
+const POSITIVE_THRESHOLD = 0.55
+const NEGATIVE_THRESHOLD = 0.4
+
+/** Fala mínima antes de valer a pena adiantar a transcrição. */
+const MIN_PREFETCH_MS = 300
+
+/** Teto de segurança para o buffer, caso o VAD nunca feche a frase. */
+const MAX_UTTERANCE_MS = 60_000
 
 export interface MicrophoneHandlers {
   onSpeechStart: () => void
+  /**
+   * O silêncio começou, mas o VAD ainda não o confirmou. É a janela em que a
+   * transcrição pode correr de graça — se a fala retomar, `onPrefetchDiscard`
+   * vem a seguir.
+   */
+  onPrefetch: (id: number, wav: Uint8Array) => void
+  onPrefetchDiscard: () => void
   /** WAV PCM 16-bit mono a 16 kHz, pronto a enviar ao main. */
-  onUtterance: (wav: Uint8Array) => void
+  onUtterance: (wav: Uint8Array, prefetchId: number | null) => void
   /** Fala demasiado curta para ser considerada — um estalido, uma porta. */
   onMisfire: () => void
 }
@@ -39,7 +56,23 @@ export interface Microphone {
   destroy: () => void
 }
 
-export async function startMicrophone(handlers: MicrophoneHandlers): Promise<Microphone> {
+function concat(frames: Float32Array[]): Float32Array {
+  let length = 0
+  for (const frame of frames) length += frame.length
+
+  const out = new Float32Array(length)
+  let offset = 0
+  for (const frame of frames) {
+    out.set(frame, offset)
+    offset += frame.length
+  }
+  return out
+}
+
+export async function startMicrophone(
+  handlers: MicrophoneHandlers,
+  config: AudioConfig
+): Promise<Microphone> {
   const stream = await navigator.mediaDevices.getUserMedia({
     audio: {
       // O cancelamento de eco é o que impede a resposta do Jarvis de disparar
@@ -58,6 +91,18 @@ export async function startMicrophone(handlers: MicrophoneHandlers): Promise<Mic
   analyser.fftSize = 2048
   analyser.smoothingTimeConstant = 0.6
   context.createMediaStreamSource(stream).connect(analyser)
+
+  // --- captura paralela, para poder adiantar a transcrição ---
+  // O vad-web só entrega o áudio no fim da frase. Como precisamos dele antes
+  // disso, acumulamos os mesmos frames por nossa conta.
+  const preRoll: Float32Array[] = []
+  let captured: Float32Array[] = []
+  let capturing = false
+  let prefetchId: number | null = null
+  let nextPrefetchId = 1
+
+  const maxFrames = Math.ceil(MAX_UTTERANCE_MS / FRAME_MS)
+  const minPrefetchFrames = Math.ceil(MIN_PREFETCH_MS / FRAME_MS)
 
   const vad = await MicVAD.new({
     // O ciclo de vida do stream é nosso, não do VAD: pausar não pode largar o
@@ -80,16 +125,63 @@ export async function startMicrophone(handlers: MicrophoneHandlers): Promise<Mic
     model: 'v5',
     startOnLoad: false,
 
-    redemptionMs: REDEMPTION_MS,
+    redemptionMs: config.redemptionMs,
     minSpeechMs: 160,
-    preSpeechPadMs: 250,
-    positiveSpeechThreshold: 0.55,
-    negativeSpeechThreshold: 0.4,
+    preSpeechPadMs: PRE_SPEECH_PAD_MS,
+    positiveSpeechThreshold: POSITIVE_THRESHOLD,
+    negativeSpeechThreshold: NEGATIVE_THRESHOLD,
 
-    onSpeechStart: handlers.onSpeechStart,
-    onVADMisfire: handlers.onMisfire,
+    onFrameProcessed: ({ isSpeech }, frame) => {
+      if (!capturing) {
+        preRoll.push(frame)
+        if (preRoll.length > PRE_ROLL_FRAMES) preRoll.shift()
+        return
+      }
+
+      if (captured.length < maxFrames) captured.push(frame)
+
+      if (!config.prefetchStt) return
+
+      if (isSpeech < NEGATIVE_THRESHOLD) {
+        // Primeiro frame de silêncio: a partir daqui o VAD vai contar
+        // `redemptionMs` antes de decidir. Aproveitamos essa espera.
+        if (prefetchId === null && captured.length >= minPrefetchFrames) {
+          prefetchId = nextPrefetchId++
+          handlers.onPrefetch(
+            prefetchId,
+            encodeWav(concat(captured), UTTERANCE_SAMPLE_RATE)
+          )
+        }
+      } else if (prefetchId !== null) {
+        // Afinal era uma pausa. O que estava a ser transcrito já não serve.
+        prefetchId = null
+        handlers.onPrefetchDiscard()
+      }
+    },
+
+    onSpeechStart: () => {
+      capturing = true
+      captured = preRoll.slice()
+      prefetchId = null
+      handlers.onSpeechStart()
+    },
+
+    onVADMisfire: () => {
+      capturing = false
+      captured = []
+      if (prefetchId !== null) {
+        prefetchId = null
+        handlers.onPrefetchDiscard()
+      }
+      handlers.onMisfire()
+    },
+
     onSpeechEnd: (audio: Float32Array) => {
-      handlers.onUtterance(encodeWav(audio, UTTERANCE_SAMPLE_RATE))
+      capturing = false
+      captured = []
+      const id = prefetchId
+      prefetchId = null
+      handlers.onUtterance(encodeWav(audio, UTTERANCE_SAMPLE_RATE), id)
     }
   })
 

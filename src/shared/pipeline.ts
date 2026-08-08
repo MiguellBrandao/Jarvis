@@ -31,6 +31,12 @@ export type PipelineEvent =
   | { type: 'abort'; turnId: number }
   | { type: 'error'; message: string; fatal: boolean }
 
+/** Definições do microfone que o renderer precisa de conhecer. */
+export interface AudioConfig {
+  redemptionMs: number
+  prefetchStt: boolean
+}
+
 /** Estado da configuração, para o renderer poder avisar o que falta. */
 export interface ConfigStatus {
   hasGeminiKey: boolean
