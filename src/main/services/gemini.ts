@@ -1,3 +1,5 @@
+import { SseParser } from './sse.js'
+
 const BASE = 'https://generativelanguage.googleapis.com/v1beta'
 
 export interface GeminiPart {
@@ -11,7 +13,7 @@ export interface GeminiTurn {
 }
 
 interface GeminiResponse {
-  candidates?: { content?: { parts?: { text?: string }[] } }[]
+  candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[]
   error?: { message?: string; status?: string }
 }
 
@@ -34,6 +36,11 @@ async function failure(response: Response, model: string): Promise<Error> {
     return new Error('Limite de pedidos do Gemini atingido (free tier: ~5–15/min).')
   }
   if (response.status === 400 || response.status === 403) {
+    if (body.includes('thinking') || body.includes('thinkingConfig')) {
+      return new Error(
+        `O modelo "${model}" não aceita thinkingConfig. Põe gemini.thinking a true na config. ${body}`
+      )
+    }
     return new Error(`Gemini recusou o pedido (${response.status}). Verifica a API key. ${body}`)
   }
   return new Error(`Gemini devolveu ${response.status}. ${body}`)
@@ -49,9 +56,10 @@ export async function* streamGenerate(options: {
   model: string
   systemPrompt: string
   history: GeminiTurn[]
+  thinking: boolean
   signal: AbortSignal
 }): AsyncGenerator<string> {
-  const { apiKey, model, systemPrompt, history, signal } = options
+  const { apiKey, model, systemPrompt, history, thinking, signal } = options
 
   const response = await fetch(`${BASE}/models/${model}:streamGenerateContent?alt=sse`, {
     method: 'POST',
@@ -60,37 +68,66 @@ export async function* streamGenerate(options: {
     body: JSON.stringify({
       contents: history,
       systemInstruction: { parts: [{ text: systemPrompt }] },
-      generationConfig: { temperature: 0.7, maxOutputTokens: 1024 }
+      generationConfig: {
+        temperature: 0.7,
+        maxOutputTokens: 1024,
+        // Só enviado quando queremos desligar: nem todos os modelos aceitam o
+        // campo, e omiti-lo deixa cada um com o seu comportamento normal.
+        ...(thinking ? {} : { thinkingConfig: { thinkingBudget: 0 } })
+      }
     })
   })
 
   if (!response.ok || !response.body) throw await failure(response, model)
 
-  // SSE: eventos separados por linha em branco, cada um com linhas `data: ...`.
+  const parser = new SseParser()
   const decoder = new TextDecoder()
-  let buffer = ''
+
+  let emitted = false
+  let finishReason: string | undefined
+
+  const handle = (payload: string): string | null => {
+    if (!payload || payload === '[DONE]') return null
+    try {
+      const parsed = JSON.parse(payload) as GeminiResponse
+      finishReason = parsed.candidates?.[0]?.finishReason ?? finishReason
+      return collectText(parsed) || null
+    } catch {
+      // Um evento truncado no fim do stream não deve deitar o turno abaixo.
+      return null
+    }
+  }
 
   for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
-    buffer += decoder.decode(chunk, { stream: true })
-
-    let split: number
-    while ((split = buffer.indexOf('\n\n')) !== -1) {
-      const event = buffer.slice(0, split)
-      buffer = buffer.slice(split + 2)
-
-      for (const line of event.split('\n')) {
-        if (!line.startsWith('data:')) continue
-        const payload = line.slice(5).trim()
-        if (!payload || payload === '[DONE]') continue
-
-        try {
-          const text = collectText(JSON.parse(payload) as GeminiResponse)
-          if (text) yield text
-        } catch {
-          // Um evento truncado no fim do stream não deve deitar o turno abaixo.
-        }
+    for (const payload of parser.push(decoder.decode(chunk, { stream: true }))) {
+      const text = handle(payload)
+      if (text) {
+        emitted = true
+        yield text
       }
     }
+  }
+
+  const tail = parser.flush()
+  if (tail !== null) {
+    const text = handle(tail)
+    if (text) {
+      emitted = true
+      yield text
+    }
+  }
+
+  // Um stream que não produz texto nenhum não pode passar por sucesso: era
+  // exatamente assim que o turno terminava em silêncio quando o parser de SSE
+  // não reconhecia o separador CRLF.
+  if (!emitted) {
+    throw new Error(
+      `O ${model} não devolveu texto` +
+        (finishReason ? ` (finishReason: ${finishReason}).` : '.') +
+        (finishReason === 'MAX_TOKENS'
+          ? ' Os modelos com raciocínio gastam o orçamento a pensar — sobe o maxOutputTokens.'
+          : '')
+    )
   }
 }
 

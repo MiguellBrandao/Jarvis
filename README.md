@@ -17,7 +17,8 @@ O que já existe:
 - HUD transparente always-on-top, click-through seletivo, app só de menu bar,
   atalho `⌥Space` (fase 0)
 - Microfone contínuo com **Silero VAD** a decidir quando acabaste de falar
-- **STT** local com whisper.cpp, ou via Gemini se o whisper não estiver instalado
+- **STT** local com whisper.cpp — servidor persistente, para não recarregar o
+  modelo de 1,6 GB a cada frase — ou via Gemini se não estiver instalado
 - **Gemini** em streaming, com histórico de conversa
 - **Chunker por frase**: a primeira frase vai para o TTS enquanto o modelo ainda
   escreve a segunda. É o que torna a latência suportável
@@ -118,6 +119,19 @@ Requer `git`, `cmake` e as Command Line Tools (`xcode-select --install`).
 | `npm run check:fish` | Sintetiza uma frase com a tua voz e grava um mp3 |
 | `npm run setup:whisper` | Instala o STT local |
 | `npm run gen:tray` | Regenera os ícones da menu bar |
+
+## Diagnosticar o pipeline sem microfone
+
+```bash
+say -o /tmp/p.wav --data-format=LEI16@16000 "olá jarvis, diz-me só olá"
+JARVIS_SELFTEST=/tmp/p.wav npm run dev
+```
+
+Injeta o WAV pelo mesmo caminho de um utterance real — renderer, contextBridge,
+IPC, orquestrador — e imprime o tempo de cada etapa. `JARVIS_SELFTEST_RUNS=3`
+repete, o que é a única forma de ver a latência com o whisper-server quente.
+
+Medido no M4, turno já quente: STT 955 ms · LLM 320 ms · TTS 330 ms.
 
 ## Afinar o orb sem olhar para o ecrã
 

@@ -4,6 +4,7 @@ import { loadConfig } from '../config.js'
 import { streamGenerate, type GeminiTurn } from '../services/gemini.js'
 import { createSttProvider, isWhisperInstalled } from '../services/stt.js'
 import { createTtsProvider } from '../services/tts.js'
+import { log, logError, mark, since } from '../log.js'
 import { SentenceChunker } from './sentenceChunker.js'
 
 /** Quantos turnos de conversa manter no contexto. */
@@ -70,6 +71,7 @@ export class Orchestrator {
     const controller = new AbortController()
     this.abort = controller
     this.emittedAudio = false
+    mark('turno')
 
     try {
       await this.runTurn(wav, turnId, controller.signal)
@@ -118,11 +120,18 @@ export class Orchestrator {
 
     // --- ouvir ---
     this.setState('thinking')
+    // 44 bytes de cabeçalho WAV, 2 por amostra a 16 kHz.
+    const seconds = ((wav.length - 44) / 2 / 16_000).toFixed(1)
+    log(`turno ${turnId}: ${wav.length} bytes (${seconds}s) → ${stt.name}`)
+
+    mark('stt')
     const transcript = await stt.transcribe(wav, config.language, signal)
+    log(`turno ${turnId}: stt ${since('stt')}ms → ${JSON.stringify(transcript)}`)
     if (signal.aborted) return
 
     if (!transcript.trim()) {
       // O VAD disparou com ruído. Voltar ao início sem incomodar o utilizador.
+      log(`turno ${turnId}: transcrição vazia, ignorado`)
       this.setState('idle')
       return
     }
@@ -148,7 +157,12 @@ export class Orchestrator {
       }
       if (signal.aborted) return
 
+      mark(`tts:${position}`)
       const audio = await tts.synthesize(sentence, signal)
+      log(
+        `turno ${turnId}: tts frase ${position} ${since(`tts:${position}`)}ms ` +
+          `${audio.length}b ${JSON.stringify(sentence.slice(0, 40))}`
+      )
       spoken++
       if (signal.aborted) return
 
@@ -160,13 +174,16 @@ export class Orchestrator {
       this.emit({ type: 'audio', index: position, turnId, data: audio })
     }
 
+    mark('llm')
     for await (const delta of streamGenerate({
       apiKey: config.gemini.apiKey,
       model: config.gemini.model,
       systemPrompt: config.systemPrompt,
       history: this.history.slice(-HISTORY_TURNS),
+      thinking: config.gemini.thinking,
       signal
     })) {
+      if (!reply) log(`turno ${turnId}: llm primeiro delta ${since('llm')}ms`)
       reply += delta
       this.emit({ type: 'reply-delta', text: delta })
       for (const sentence of chunker.push(delta)) pending.push(speak(sentence))
@@ -181,11 +198,13 @@ export class Orchestrator {
     this.history.push({ role: 'model', parts: [{ text: reply }] })
     this.emit({ type: 'reply-done', text: reply })
     this.emit({ type: 'audio-done', turnId })
+    log(`turno ${turnId}: concluído em ${since('turno')}ms`)
   }
 
   private fail(error: unknown): void {
     const message = error instanceof Error ? error.message : String(error)
-    console.error('[jarvis]', message)
+    logError(message)
+    if (error instanceof Error && error.stack) logError(error.stack)
     this.setState('error')
     this.emit({ type: 'error', message, fatal: false })
   }

@@ -27,7 +27,7 @@ done
 mkdir -p "$DEST"
 
 # --- binário ---
-if [ -x "$DEST/whisper-cli" ]; then
+if [ -x "$DEST/whisper-server" ] && [ -x "$DEST/whisper-cli" ]; then
   echo "✓ whisper-cli já está instalado"
 else
   echo "→ a compilar o whisper.cpp (Metal)…"
@@ -42,10 +42,12 @@ else
   cmake --build "$BUILD/build" --config Release -j"$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 4)"
 
   cp "$BUILD/build/bin/whisper-cli" "$DEST/whisper-cli"
+  # O servidor mantém o modelo em memória entre frases (~0,9 s vs ~1,8 s).
+  cp "$BUILD/build/bin/whisper-server" "$DEST/whisper-server"
   # As libs partilhadas e o shader Metal têm de viajar com o binário.
   find "$BUILD/build" \( -name '*.dylib' -o -name '*.metal' -o -name '*.metallib' \) \
     -exec cp {} "$DEST/" \;
-  chmod +x "$DEST/whisper-cli"
+  chmod +x "$DEST/whisper-cli" "$DEST/whisper-server"
   echo "✓ binário instalado"
 fi
 

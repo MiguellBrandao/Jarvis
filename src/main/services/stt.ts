@@ -8,6 +8,7 @@ import { app } from 'electron'
 import { is } from '@electron-toolkit/utils'
 import type { JarvisConfig } from '../config.js'
 import { generate } from './gemini.js'
+import { getWhisperServer } from './whisperServer.js'
 
 const execFileAsync = promisify(execFile)
 
@@ -26,15 +27,28 @@ function resourcePath(...parts: string[]): string {
 }
 
 const whisperBinary = (): string => resourcePath('whisper', 'whisper-cli')
+const whisperServerBinary = (): string => resourcePath('whisper', 'whisper-server')
 const whisperModel = (): string => resourcePath('whisper', 'ggml-large-v3-turbo.bin')
 
 export function isWhisperInstalled(): boolean {
-  return existsSync(whisperBinary()) && existsSync(whisperModel())
+  return existsSync(whisperModel()) && (existsSync(whisperServerBinary()) || existsSync(whisperBinary()))
 }
 
 /**
- * whisper.cpp local. Sem custo, sem rede, e é onde o português de Portugal fica
- * melhor servido. Instala-se com `npm run setup:whisper`.
+ * Preferido: mantém o modelo em memória entre frases. O `whisper-cli` fica como
+ * alternativa para instalações antigas, que não trazem o binário do servidor.
+ */
+class WhisperServerProvider implements SttProvider {
+  readonly name = 'whisper.cpp' as const
+
+  transcribe(wav: Uint8Array, language: string, signal: AbortSignal): Promise<string> {
+    return getWhisperServer(whisperServerBinary(), whisperModel()).transcribe(wav, language, signal)
+  }
+}
+
+/**
+ * Alternativa sem servidor. Correto, mas recarrega o modelo de 1,6 GB a cada
+ * frase — ~1,8 s contra ~0,9 s do servidor.
  */
 class WhisperCppProvider implements SttProvider {
   readonly name = 'whisper.cpp' as const
@@ -110,13 +124,18 @@ export function createSttProvider(config: JarvisConfig): SttProvider | null {
   const wanted = config.stt.provider
 
   if (wanted === 'whisper.cpp') {
-    return isWhisperInstalled() ? new WhisperCppProvider() : null
+    return whisperProvider()
   }
   if (wanted === 'gemini') {
     return config.gemini.apiKey ? new GeminiSttProvider(config) : null
   }
 
-  if (isWhisperInstalled()) return new WhisperCppProvider()
-  if (config.gemini.apiKey) return new GeminiSttProvider(config)
+  return whisperProvider() ?? (config.gemini.apiKey ? new GeminiSttProvider(config) : null)
+}
+
+function whisperProvider(): SttProvider | null {
+  if (!existsSync(whisperModel())) return null
+  if (existsSync(whisperServerBinary())) return new WhisperServerProvider()
+  if (existsSync(whisperBinary())) return new WhisperCppProvider()
   return null
 }

@@ -3,7 +3,17 @@ import { join } from 'node:path'
 import { app } from 'electron'
 
 export interface JarvisConfig {
-  gemini: { apiKey: string; model: string }
+  gemini: {
+    apiKey: string
+    model: string
+    /**
+     * Deixar o modelo raciocinar antes de responder. Desligado por omissão:
+     * medido no gemini-2.5-flash, o raciocínio leva o tempo até ao primeiro
+     * token de 655 ms para 2403 ms. Numa conversa falada isso é a diferença
+     * entre parecer atento e parecer avariado.
+     */
+    thinking: boolean
+  }
   fish: { apiKey: string; referenceId: string; model: string }
   /** 'auto' usa o whisper.cpp se estiver instalado, senão o Gemini. */
   stt: { provider: 'auto' | 'whisper.cpp' | 'gemini' }
@@ -28,10 +38,10 @@ Regras:
 - Se não souberes, diz que não sabes.`
 
 const DEFAULTS: JarvisConfig = {
-  // Não existe nenhum ID `gemini-3-flash`: o da geração 3 chama-se
-  // `gemini-3-flash-preview`. Este é o flash estável mais recente que a API
-  // lista. Corre `npm run check:gemini` para ver o que a tua chave alcança.
-  gemini: { apiKey: '', model: 'gemini-2.5-flash' },
+  // Atenção: não existe nenhum ID `gemini-3-flash` — o da geração 3 chama-se
+  // `gemini-3-flash-preview`. Corre `npm run check:gemini` para ver os IDs que
+  // a tua chave alcança.
+  gemini: { apiKey: '', model: 'gemini-2.5-flash', thinking: false },
   fish: { apiKey: '', referenceId: '', model: 's2.1-pro-free' },
   stt: { provider: 'auto' },
   language: 'pt',

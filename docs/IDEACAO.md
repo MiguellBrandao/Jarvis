@@ -14,14 +14,14 @@
 | **Modos** | A: Orb HUD flutuante (default) · B: Overlay imersivo (opcional) · C: Popover na menu bar (definições) | Os três coexistem, não são exclusivos |
 | **Invocação** | Atalho global (primário) + wake word "Jarvis" (opt-in) + duas palmas (experimental, opt-in) | — |
 | **Endpointing** | Silero VAD (ONNX, in-process) | Live API turn detection |
-| **STT** | `whisper.cpp` large-v3-turbo local, Metal, bundled como sidecar | Deepgram Nova-3 (cloud, streaming) |
-| **Cérebro** | **Gemini 3 Flash** (não 2.5 — ver §1) | Gemini 3.6 Flash para tarefas difíceis |
+| **STT** | `whisper.cpp` large-v3-turbo local, Metal, **em servidor persistente** (o CLI recarrega 1,6 GB por frase) | Deepgram Nova-3 (cloud, streaming) |
+| **Cérebro** | Gemini Flash **com raciocínio desligado** — medido, o raciocínio triplica o tempo até ao primeiro token (§5.1) | — |
 | **TTS (v1)** | **Fish Audio S2**, modelo `s2.1-pro-free` — gera sem saldo. Medido: **490 ms** para a primeira frase curta (ver §4.2) | `s2.1-pro` pago, ou ElevenLabs |
 | **TTS (v2)** | Local: **Chatterbox Multilingual v3** (MIT) ou **Qwen3-TTS** (Apache 2.0, corre em MLX) | XTTS-v2 fine-tuned |
 | **Truque crítico** | **Streaming por frase**: sintetizar a frase 1 enquanto o LLM ainda gera a frase 2 | Sem isto, TTS local é inutilizável |
 | **Build** | `electron-vite` + `electron-builder`, binários em `extraResources` | — |
 
-**Latência percebida esperada:** ~1,0–1,6 s (cloud TTS) · ~1,5–2,5 s (TTS local no M4).
+**Latência medida no M4 (turno já quente):** ~2,0 s até se ouvir a resposta — STT 955 ms · LLM 320 ms · TTS 330 ms · VAD 380 ms. Ver §5.1.
 
 ---
 
@@ -432,24 +432,33 @@ Clonar a tua própria voz é o teu direito. Se o áudio que tens for de outra pe
 
 ### 5.1 Orçamento de latência (realista, M4)
 
-Medido no M4 (Agosto 2026), exceto onde indicado:
+Medido no M4, com o pipeline a correr (`JARVIS_SELFTEST_RUNS=3`), Agosto 2026:
 
-| Passo | Valor | Fonte |
+| Passo | 1ª vez | Já quente |
 |---|---|---|
-| Atalho → gravação | ~0 ms | — |
-| **VAD endpointing** (fim de fala) | 380 ms | `redemptionMs`, configurável |
-| STT (whisper.cpp local) | 200–400 ms | estimado, por medir |
-| LLM (Gemini, resposta curta completa) | **416 ms** | medido |
-| TTS 1ª frase curta ("Sim, claro.") | **490 ms** | medido |
-| **Total percebido** | **~1,5 s** | |
+| **VAD endpointing** (fim de fala) | 380 ms | 380 ms | 
+| STT (whisper.cpp local, 1,8 s de áudio) | 2176 ms | **955 ms** |
+| LLM até ao primeiro token (Gemini 2.5 Flash) | 432 ms | **320 ms** |
+| TTS 1ª frase curta ("Olá.") | 551 ms | **330 ms** |
+| **Até se ouvir a resposta** | ~3,5 s | **~2,0 s** |
 
-**O chunker por frase, medido:** a mesma frase inteira demorava 2374 ms; cortada, a primeira sai em 490 ms. É a diferença entre responder e parecer avariado.
+A primeira volta paga o arranque do whisper-server (~1,2 s a carregar 1,6 GB) e o handshake TLS. A partir daí fica estável.
 
-| texto | tempo |
-|---|---|
-| `Sim, claro.` (11 chars) | 490 ms |
-| `Amanhã em Lisboa faz sol e vinte e quatro graus.` (48) | 1436 ms |
-| frase de 88 chars | 2374 ms |
+**Três decisões que valeram, medidas:**
+
+1. **Chunker por frase.** `"Olá."` sintetiza em 330 ms; a mesma resposta inteira num só pedido levava 2374 ms. A reprodução começa 2 s mais cedo.
+
+   | texto | tempo |
+   |---|---|
+   | `Sim, claro.` (11 chars) | 490 ms |
+   | `Amanhã em Lisboa faz sol e vinte e quatro graus.` (48) | 1436 ms |
+   | frase de 88 chars | 2374 ms |
+
+2. **Raciocínio desligado no LLM.** O `gemini-2.5-flash` gastava 396 tokens a pensar antes da primeira palavra: 2403 ms com raciocínio, 655 ms sem. Numa conversa falada não compensa.
+
+3. **whisper-server em vez de whisper-cli.** O CLI recarrega o modelo de 1,6 GB a cada frase (1,8 s); com o servidor a segurar o modelo em memória, 955 ms.
+
+**O que domina agora:** o STT, com ~955 ms. O passo seguinte óbvio é o modelo quantizado (`large-v3-turbo-q5_0`, ~547 MB em vez de 1,6 GB).
 
 Com o caminho Live API (texto) da §1.3, dá para chegar a **~450–700 ms** — mas só se aceitares o custo de streamar áudio contínuo para a Google.
 

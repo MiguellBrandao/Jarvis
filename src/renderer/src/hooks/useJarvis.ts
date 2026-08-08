@@ -123,7 +123,12 @@ export function useJarvis(): JarvisSession {
           onMisfire: () => {
             if (stateRef.current === 'listening') apply('idle')
           },
-          onUtterance: (wav) => window.jarvis.sendUtterance(wav)
+          onUtterance: (wav) => {
+            // O par deste log é o `turno N: ... bytes` do main. Se este
+            // aparecer sozinho, a mensagem perdeu-se na fronteira IPC.
+            console.log(`[jarvis] utterance ${wav.length} bytes → main`)
+            window.jarvis.sendUtterance(wav)
+          }
         })
 
         levels.setMic(mic.current.analyser)

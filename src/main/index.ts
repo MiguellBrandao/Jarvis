@@ -14,6 +14,14 @@ import {
 import { HOTKEY, registerShortcuts, syncEscapeWithWindow, unregisterShortcuts } from './shortcuts.js'
 import { createTray, refreshTrayMenu } from './tray.js'
 import { isCaptureMode, isolateCaptureInstance, runCapture } from './devCapture.js'
+import { asBytes, logError } from './log.js'
+import { stopWhisperServer } from './services/whisperServer.js'
+import {
+  isSelfTestMode,
+  isolateSelfTestInstance,
+  observeSelfTest,
+  runSelfTest
+} from './devSelfTest.js'
 
 // Só uma instância — um segundo arranque limita-se a mostrar o orb existente.
 // `app.quit()` é assíncrono e não interrompe este módulo, por isso o resto tem
@@ -22,6 +30,9 @@ import { isCaptureMode, isolateCaptureInstance, runCapture } from './devCapture.
 if (isCaptureMode()) {
   // A captura corre em paralelo com uma instância normal, sem lhe tocar.
   isolateCaptureInstance()
+  main()
+} else if (isSelfTestMode()) {
+  isolateSelfTestInstance()
   main()
 } else if (!app.requestSingleInstanceLock()) {
   app.exit(0)
@@ -34,7 +45,10 @@ function main(): void {
 
   // Uma app de menu bar não sai quando a janela fecha.
   app.on('window-all-closed', () => {})
-  app.on('will-quit', unregisterShortcuts)
+  app.on('will-quit', () => {
+    unregisterShortcuts()
+    stopWhisperServer()
+  })
 
   app.whenReady().then(() => {
     electronApp.setAppUserModelId('com.miguelbrandao.jarvis')
@@ -60,6 +74,7 @@ function main(): void {
     // O estado do pipeline viaja dentro do próprio evento; o canal `orb:state`
     // fica reservado ao estado que vem da janela (atalho, tray, captura).
     const orchestrator = new Orchestrator((event) => {
+      observeSelfTest(event)
       if (win.isDestroyed()) return
       win.webContents.send('pipeline:event', event)
     })
@@ -92,6 +107,7 @@ function main(): void {
         showOrb('idle')
         refreshTrayMenu()
         if (isCaptureMode()) void runCapture(win)
+        else if (isSelfTestMode()) void runSelfTest(win)
       })
     }
   })
@@ -122,8 +138,15 @@ function registerIpc(orchestrator: Orchestrator): void {
 
   ipcMain.handle('orb:is-visible', () => getWindow()?.isVisible() ?? false)
 
-  ipcMain.on('pipeline:utterance', (_event, wav: unknown) => {
-    if (wav instanceof Uint8Array) void orchestrator.handleUtterance(wav)
+  ipcMain.on('pipeline:utterance', (_event, payload: unknown) => {
+    const wav = asBytes(payload)
+    if (!wav) {
+      logError(
+        `utterance ignorado: esperava bytes, veio ${Object.prototype.toString.call(payload)}`
+      )
+      return
+    }
+    void orchestrator.handleUtterance(wav)
   })
 
   ipcMain.on('pipeline:cancel', () => orchestrator.cancel())
