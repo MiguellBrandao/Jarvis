@@ -10,9 +10,6 @@ import type { OrbState } from '../shared/orb.js'
 const WIDTH = 460
 const HEIGHT = 620
 
-/** Distância ao fundo do ecrã, em px. */
-const BOTTOM_MARGIN = 72
-
 let win: BrowserWindow | null = null
 
 export function getWindow(): BrowserWindow | null {
@@ -80,14 +77,14 @@ export function createOrbWindow(): BrowserWindow {
   return win
 }
 
-/** Posiciona a janela no fundo-centro do ecrã onde o cursor está. */
+/** Centra a janela no ecrã onde o cursor está. */
 function positionOnActiveDisplay(target: BrowserWindow): void {
   const cursor = screen.getCursorScreenPoint()
   const { workArea } = screen.getDisplayNearestPoint(cursor)
 
   target.setBounds({
     x: Math.round(workArea.x + (workArea.width - WIDTH) / 2),
-    y: Math.round(workArea.y + workArea.height - HEIGHT - BOTTOM_MARGIN),
+    y: Math.round(workArea.y + (workArea.height - HEIGHT) / 2),
     width: WIDTH,
     height: HEIGHT
   })
