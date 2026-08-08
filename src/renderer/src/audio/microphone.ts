@@ -28,9 +28,6 @@ const FRAME_MS = (FRAME_SAMPLES / UTTERANCE_SAMPLE_RATE) * 1000
 const PRE_SPEECH_PAD_MS = 250
 const PRE_ROLL_FRAMES = Math.ceil(PRE_SPEECH_PAD_MS / FRAME_MS)
 
-const POSITIVE_THRESHOLD = 0.55
-const NEGATIVE_THRESHOLD = 0.4
-
 /** Fala mínima antes de valer a pena adiantar a transcrição. */
 const MIN_PREFETCH_MS = 300
 
@@ -177,10 +174,10 @@ export async function startMicrophone(
     startOnLoad: false,
 
     redemptionMs: config.redemptionMs,
-    minSpeechMs: 160,
+    minSpeechMs: config.minSpeechMs,
     preSpeechPadMs: PRE_SPEECH_PAD_MS,
-    positiveSpeechThreshold: POSITIVE_THRESHOLD,
-    negativeSpeechThreshold: NEGATIVE_THRESHOLD,
+    positiveSpeechThreshold: config.positiveThreshold,
+    negativeSpeechThreshold: config.negativeThreshold,
 
     onFrameProcessed: ({ isSpeech }, frame) => {
       // --- fora de uma janela de atividade ---
@@ -219,7 +216,7 @@ export async function startMicrophone(
 
       if (!vadAccepted || !config.prefetchStt) return
 
-      if (isSpeech < NEGATIVE_THRESHOLD) {
+      if (isSpeech < config.negativeThreshold) {
         // Primeiro frame de silêncio: a partir daqui o VAD vai contar
         // `redemptionMs` antes de decidir. Aproveitamos essa espera.
         if (prefetchId === null && activity.length >= minPrefetchFrames) {
@@ -265,7 +262,12 @@ export async function startMicrophone(
     setConfig: (next) => {
       config = next
       closeFrames = Math.ceil((next.redemptionMs + ACTIVITY_CLOSE_MARGIN_MS) / FRAME_MS)
-      vad.setOptions({ redemptionMs: next.redemptionMs })
+      vad.setOptions({
+        redemptionMs: next.redemptionMs,
+        minSpeechMs: next.minSpeechMs,
+        positiveSpeechThreshold: next.positiveThreshold,
+        negativeSpeechThreshold: next.negativeThreshold
+      })
     },
     destroy: () => {
       void vad.destroy()

@@ -38,6 +38,9 @@ export interface AudioConfig {
   /** Guardar áudio em disco para afinar o VAD e o STT contra casos reais. */
   record: boolean
   nearMissThreshold: number
+  positiveThreshold: number
+  negativeThreshold: number
+  minSpeechMs: number
 }
 
 /**

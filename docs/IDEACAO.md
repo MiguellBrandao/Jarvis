@@ -468,6 +468,19 @@ O modelo carrega quando o microfone abre, não à primeira frase — na app a s�
 
 Qualidade a 512 frames, quatro frases curtas em pt-PT contra 768, 1024 e janela completa: três idênticas em todos os valores, a quarta errada em todos — numa delas foi a janela completa que errou.
 
+### Reconhecimento, afinado contra 18 gravações reais
+
+Áudio sintético não serve para isto: é limpo, tem sempre a mesma voz, e nunca reproduz os casos que falham. Com gravações reais (`npm run tune:stt`):
+
+| ajuste | veredito |
+|---|---|
+| **`prompt` em português** | ✅ **Adotado.** "Olá Jarvis, tudo bem?" saía "Olá, já reviu-se tudo bem."; "Olá!" saía "Ola." Custa ~10 ms |
+| **Limiares do VAD 0.55 → 0.4** | ✅ **Adotado.** 5 de 18 gravações eram fala a sério que foi descartada, todas entre 0.52 e 0.69 de confiança — 28% do que foi dito |
+| Beam search | ❌ Entra em ciclos de repetição ("Ola. Ola.", "A D A D A D") e é 4× mais lento |
+| `audio_ctx` completo | ❌ Em áudio real piora tanto quanto melhora, e custa 3×. A suspeita que eu tinha em áudio sintético não se confirmou |
+
+**Fica por resolver:** frases abaixo de ~0,7 s. "ótimo" a 1,0 s transcreve bem; a 0,6 s sai "Atim", e nenhuma das configurações corrige. É uma limitação do Whisper com pouco contexto.
+
 **O que domina agora:** o LLM (~400 ms) e o TTS (~450 ms), ambos idas e voltas à rede. O STT local, que era o maior custo, está praticamente fora do caminho crítico.
 
 Para descer mais:

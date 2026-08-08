@@ -145,7 +145,12 @@ class WhisperServer {
     await this.ensure()
   }
 
-  async transcribe(wav: Uint8Array, language: string, signal: AbortSignal): Promise<string> {
+  async transcribe(
+    wav: Uint8Array,
+    language: string,
+    prompt: string,
+    signal: AbortSignal
+  ): Promise<string> {
     const port = await this.ensure()
 
     const form = new FormData()
@@ -156,6 +161,7 @@ class WhisperServer {
     form.append('language', language)
     form.append('temperature', '0')
     form.append('audio_ctx', String(audioContextFor(wavSeconds(wav))))
+    if (prompt) form.append('prompt', prompt)
 
     const response = await fetch(`http://127.0.0.1:${port}/inference`, {
       method: 'POST',

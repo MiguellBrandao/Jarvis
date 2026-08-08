@@ -6,7 +6,7 @@ import { createSttProvider, isWhisperInstalled } from '../services/stt.js'
 import { createTtsProvider } from '../services/tts.js'
 import { log, logError, mark, since } from '../log.js'
 import { record } from '../recorder.js'
-import { audioContextFor } from '../services/audioWindow.js'
+import { audioContextFor, wavSeconds } from '../services/audioWindow.js'
 import { SentenceChunker } from './sentenceChunker.js'
 
 /** Quantos turnos de conversa manter no contexto. */
@@ -37,10 +37,15 @@ export class Orchestrator {
    * whisper trabalha. Quando o utterance chega, a transcrição está feita ou
    * quase — e se a pessoa retomar a fala, deita-se fora.
    */
-  private prefetch: { id: number; promise: Promise<string>; abort: AbortController } | null = null
+  private prefetch: {
+    id: number
+    promise: Promise<string>
+    abort: AbortController
+    wav: Uint8Array
+  } | null = null
 
   /** O prefetch adotado pelo turno que está prestes a correr. */
-  private pendingPrefetch: { id: number; promise: Promise<string> } | null = null
+  private pendingPrefetch: { id: number; promise: Promise<string>; wav: Uint8Array } | null = null
 
   private warmedUp = false
 
@@ -56,7 +61,10 @@ export class Orchestrator {
       redemptionMs: vad.redemptionMs,
       prefetchStt: vad.prefetchStt,
       record: debug.recordUtterances,
-      nearMissThreshold: vad.nearMissThreshold
+      nearMissThreshold: vad.nearMissThreshold,
+      positiveThreshold: vad.positiveThreshold,
+      negativeThreshold: vad.negativeThreshold,
+      minSpeechMs: vad.minSpeechMs
     }
   }
 
@@ -98,11 +106,11 @@ export class Orchestrator {
     const abort = new AbortController()
     mark(`prefetch:${id}`)
 
-    const promise = stt.transcribe(wav, config.language, abort.signal)
+    const promise = stt.transcribe(wav, config.language, config.stt.prompt, abort.signal)
     // Sem isto, uma rejeição de um prefetch descartado subia como unhandled.
     promise.catch(() => {})
 
-    this.prefetch = { id, promise, abort }
+    this.prefetch = { id, promise, abort, wav }
   }
 
   /** A pessoa retomou a fala: o que estava a ser transcrito já não serve. */
@@ -224,17 +232,20 @@ export class Orchestrator {
           ` → ${JSON.stringify(transcript)}`
       )
     } else {
-      transcript = await stt.transcribe(wav, config.language, signal)
+      transcript = await stt.transcribe(wav, config.language, config.stt.prompt, signal)
       log(`turno ${turnId}: stt ${since('stt')}ms → ${JSON.stringify(transcript)}`)
     }
     if (config.debug.recordUtterances) {
-      record(wav, {
+      // Com o prefetch, quem foi transcrito foi o buffer do prefetch, não o
+      // utterance do VAD. Gravar o outro tornava o tune:stt enganador.
+      const transcribed = prefetch?.wav ?? wav
+      record(transcribed, {
         kind: 'utterance',
-        durationMs: Math.round(Number(seconds) * 1000),
+        durationMs: Math.round(wavSeconds(transcribed) * 1000),
         maxSpeechProb: 0,
         transcript,
         sttMs: since('stt'),
-        audioCtx: audioContextFor(Number(seconds))
+        audioCtx: audioContextFor(wavSeconds(transcribed))
       })
     }
     if (signal.aborted) return

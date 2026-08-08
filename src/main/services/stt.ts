@@ -17,7 +17,12 @@ export type SttProviderName = 'whisper.cpp' | 'gemini'
 export interface SttProvider {
   readonly name: SttProviderName
   /** `wav` é WAV PCM 16-bit mono a 16 kHz. */
-  transcribe(wav: Uint8Array, language: string, signal: AbortSignal): Promise<string>
+  transcribe(
+    wav: Uint8Array,
+    language: string,
+    prompt: string,
+    signal: AbortSignal
+  ): Promise<string>
   /**
    * Prepara o que for preciso antes da primeira frase. Chamado quando o
    * microfone abre — é a única altura em que há tempo de sobra.
@@ -46,8 +51,18 @@ export function isWhisperInstalled(): boolean {
 class WhisperServerProvider implements SttProvider {
   readonly name = 'whisper.cpp' as const
 
-  transcribe(wav: Uint8Array, language: string, signal: AbortSignal): Promise<string> {
-    return getWhisperServer(whisperServerBinary(), whisperModel()).transcribe(wav, language, signal)
+  transcribe(
+    wav: Uint8Array,
+    language: string,
+    prompt: string,
+    signal: AbortSignal
+  ): Promise<string> {
+    return getWhisperServer(whisperServerBinary(), whisperModel()).transcribe(
+      wav,
+      language,
+      prompt,
+      signal
+    )
   }
 
   /**
@@ -68,7 +83,12 @@ class WhisperServerProvider implements SttProvider {
 class WhisperCppProvider implements SttProvider {
   readonly name = 'whisper.cpp' as const
 
-  async transcribe(wav: Uint8Array, language: string, signal: AbortSignal): Promise<string> {
+  async transcribe(
+    wav: Uint8Array,
+    language: string,
+    prompt: string,
+    signal: AbortSignal
+  ): Promise<string> {
     const dir = await mkdtemp(join(tmpdir(), 'jarvis-stt-'))
     const input = join(dir, 'utterance.wav')
 
@@ -84,6 +104,7 @@ class WhisperCppProvider implements SttProvider {
           '-l', language,
           '-nt',
           '-otxt',
+          ...(prompt ? ['--prompt', prompt] : []),
           '--no-prints',
           '-t', String(threadCount())
         ],
@@ -115,7 +136,12 @@ class GeminiSttProvider implements SttProvider {
 
   constructor(private readonly config: JarvisConfig) {}
 
-  async transcribe(wav: Uint8Array, language: string, signal: AbortSignal): Promise<string> {
+  async transcribe(
+    wav: Uint8Array,
+    language: string,
+    _prompt: string,
+    signal: AbortSignal
+  ): Promise<string> {
     const text = await generate({
       apiKey: this.config.gemini.apiKey,
       model: this.config.gemini.model,

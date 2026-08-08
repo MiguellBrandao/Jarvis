@@ -1,7 +1,7 @@
 import { app, globalShortcut, ipcMain, shell } from 'electron'
 import { electronApp, is, optimizer } from '@electron-toolkit/utils'
 import { ORB_STATES, type OrbState } from '../shared/orb.js'
-import { ensureConfigFile, getConfigPath, updateConfig } from './config.js'
+import { ensureConfigFile, getConfigPath, loadConfig, updateConfig } from './config.js'
 import { Orchestrator } from './pipeline/orchestrator.js'
 import {
   createOrbWindow,
@@ -117,6 +117,11 @@ function main(): void {
           ` fish=${status.hasFishKey ? 'ok' : 'em falta'}` +
           ` voz=${status.hasFishVoice ? 'ok' : 'default'}` +
           ` stt=${status.sttProvider}`
+      )
+      const { vad } = loadConfig()
+      console.log(
+        `[jarvis] vad: limiar ${vad.positiveThreshold}/${vad.negativeThreshold},` +
+          ` min ${vad.minSpeechMs}ms, redemption ${vad.redemptionMs}ms`
       )
 
       // Em dev abrimos logo o orb — poupa carregar no atalho a cada reload.

@@ -15,8 +15,17 @@ export interface JarvisConfig {
     thinking: boolean
   }
   fish: { apiKey: string; referenceId: string; model: string }
-  /** 'auto' usa o whisper.cpp se estiver instalado, senão o Gemini. */
-  stt: { provider: 'auto' | 'whisper.cpp' | 'gemini' }
+  stt: {
+    /** 'auto' usa o whisper.cpp se estiver instalado, senão o Gemini. */
+    provider: 'auto' | 'whisper.cpp' | 'gemini'
+    /**
+     * Texto que enviesa a descodificação do Whisper.
+     *
+     * Medido em 18 gravações reais: sem ele, "Olá Jarvis, tudo bem?" saía
+     * "Olá, já reviu-se tudo bem." e "Olá!" saía "Ola.". Custa ~10 ms.
+     */
+    prompt: string
+  }
   /** Código ISO para o STT. 'pt' cobre pt-PT. */
   language: string
   systemPrompt: string
@@ -45,6 +54,20 @@ export interface JarvisConfig {
      * *não* reconheceu.
      */
     nearMissThreshold: number
+    /**
+     * Confiança a partir da qual o Silero considera que há fala.
+     *
+     * Medido em 18 gravações reais com o valor antigo de 0.55: cinco eram fala
+     * a sério e foram deitadas fora, todas com confiança entre 0.52 e 0.69 —
+     * 28% do que foi dito. Palavras curtas e ditas sem ênfase raramente passam
+     * de 0.5. Baixar aumenta os disparos com ruído; é o travão a mexer se o
+     * Jarvis começar a reagir a coisas que não disseste.
+     */
+    positiveThreshold: number
+    /** Abaixo disto o Silero considera que a fala parou. */
+    negativeThreshold: number
+    /** Fala mais curta do que isto é descartada como estalido. */
+    minSpeechMs: number
   }
   debug: {
     /**
@@ -77,11 +100,23 @@ const DEFAULTS: JarvisConfig = {
   // a tua chave alcança.
   gemini: { apiKey: '', model: 'gemini-2.5-flash', thinking: false },
   fish: { apiKey: '', referenceId: '', model: 's2.1-pro-free' },
-  stt: { provider: 'auto' },
+  stt: {
+    provider: 'auto',
+    prompt:
+      'Conversa em português de Portugal com um assistente de voz chamado Jarvis. ' +
+      'Respostas curtas: sim, não, ótimo, obrigado, exato, claro, espera, continua.'
+  },
   language: 'pt',
   systemPrompt: DEFAULT_SYSTEM_PROMPT,
   bargeIn: true,
-  vad: { redemptionMs: 250, prefetchStt: true, nearMissThreshold: 0.3 },
+  vad: {
+    redemptionMs: 250,
+    prefetchStt: true,
+    nearMissThreshold: 0.3,
+    positiveThreshold: 0.4,
+    negativeThreshold: 0.25,
+    minSpeechMs: 100
+  },
   debug: { recordUtterances: false }
 }
 
