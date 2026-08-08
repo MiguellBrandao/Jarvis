@@ -131,7 +131,7 @@ Injeta o WAV pelo mesmo caminho de um utterance real — renderer, contextBridge
 IPC, orquestrador — e imprime o tempo de cada etapa. `JARVIS_SELFTEST_RUNS=3`
 repete, o que é a única forma de ver a latência com o whisper-server quente.
 
-Medido no M4, turno já quente: STT 955 ms · LLM 320 ms · TTS 330 ms.
+Medido no M4, turno já quente: STT 333 ms · LLM 320 ms · TTS 400 ms.
 
 ## Afinar o orb sem olhar para o ecrã
 

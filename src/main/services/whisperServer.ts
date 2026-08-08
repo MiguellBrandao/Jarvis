@@ -2,6 +2,7 @@ import { spawn, type ChildProcess } from 'node:child_process'
 import { createServer } from 'node:net'
 import { connect } from 'node:net'
 import { log, logError } from '../log.js'
+import { audioContextFor, wavSeconds } from './audioWindow.js'
 
 /**
  * Servidor persistente do whisper.cpp.
@@ -68,10 +69,15 @@ class WhisperServer {
   private child: ChildProcess | null = null
   private starting: Promise<number> | null = null
 
-  constructor(
-    private readonly binary: string,
-    private readonly model: string
-  ) {}
+  private readonly binary: string
+  private readonly model: string
+
+  // Campos explícitos em vez de parameter properties: o runner de testes do
+  // Node faz type stripping e não suporta essa sintaxe.
+  constructor(binary: string, model: string) {
+    this.binary = binary
+    this.model = model
+  }
 
   private async start(): Promise<number> {
     const port = await freePort()
@@ -144,6 +150,7 @@ class WhisperServer {
     form.append('response_format', 'text')
     form.append('language', language)
     form.append('temperature', '0')
+    form.append('audio_ctx', String(audioContextFor(wavSeconds(wav))))
 
     const response = await fetch(`http://127.0.0.1:${port}/inference`, {
       method: 'POST',
