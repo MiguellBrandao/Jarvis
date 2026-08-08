@@ -1,8 +1,12 @@
 # Jarvis — Documento de Ideação
 
-> Estado: ideação / pré-implementação
 > Alvo: macOS (Apple Silicon M4, 16 GB), Electron, app único e distribuível (`.dmg`)
 > Data: Agosto 2026
+>
+> **Fases 0 e 1 implementadas.** As secções abaixo mantêm o raciocínio original;
+> onde a medição contrariou a previsão, está corrigido e assinalado. Ver §9 para
+> o estado, o [README](../README.md) para usar, e o [CLAUDE.md](../CLAUDE.md)
+> para trabalhar no código.
 
 ---
 
@@ -12,7 +16,7 @@
 |---|---|---|
 | **UI** | Janela transparente, frameless, `type: 'panel'`, always-on-top, com orb 3D (R3F + GLSL) | — |
 | **Modos** | A: Orb HUD flutuante (default) · B: Overlay imersivo (opcional) · C: Popover na menu bar (definições) | Os três coexistem, não são exclusivos |
-| **Invocação** | Atalho global (primário) + wake word "Jarvis" (opt-in) + duas palmas (experimental, opt-in) | — |
+| **Invocação** | Atalho global `⌥Space`. Wake word e palmas foram **descartados** (§2.5) | — |
 | **Endpointing** | Silero VAD (ONNX, in-process), com a **transcrição a correr durante a espera de confirmação** | Live API turn detection |
 | **STT** | `whisper.cpp` large-v3-turbo local, Metal, **em servidor persistente** (o CLI recarrega 1,6 GB por frase) | Deepgram Nova-3 (cloud, streaming) |
 | **Cérebro** | Gemini Flash **com raciocínio desligado** — medido, o raciocínio triplica o tempo até ao primeiro token (§5.1) | — |
@@ -87,7 +91,7 @@ Janela pequena (~260 px), **totalmente transparente, sem fundo nenhum**, sem mol
 └─────────────────────────────────────────┘
 ```
 
-- **Posição:** bottom-center por defeito (fora do caminho), ou top-center junto ao notch. Arrastável, guarda a posição.
+- **Posição:** centrado no ecrã. *(Implementado assim depois de se ver que o fundo-centro não lia como "centrado"; o arrasto foi descartado — um orb de 400 px a engolir cliques é pior do que a comodidade de o mover.)*
 - **Legenda:** a transcrição do que dizes e a resposta aparecem numa "pill" com `backdrop-filter: blur(20px)` por baixo do orb. Fade-out após 3 s.
 - **Dismiss:** `Esc`, clique fora, ou timeout de silêncio.
 - **Prós:** rápido, não intrusivo, é o que faz parecer magia. Não te tira do fluxo.
@@ -112,8 +116,6 @@ Ecrã inteiro, fundo preto (ou blur pesado do desktop), orb grande e central. Pa
 │  Modelo       ▸ Gemini 3 Fl. │
 │  Microfone    ▸ MacBook Mic  │
 │  Atalho       ▸ ⌥ Space      │
-│  Wake word    ▸ "Jarvis" ☑   │
-│  Duas palmas          ☐      │
 │──────────────────────────────│
 │  Histórico…                  │
 │  Definições…      Sair  ⌘Q   │
@@ -221,48 +223,22 @@ Com `forward: true` o renderer continua a receber eventos de movimento do rato m
 
 ### 2.5 Invocação — como abres o Jarvis
 
-**1. Atalho global (primário, sempre ligado)**
+**Atalho global.** `⌥Space` (⌘Space é o Spotlight, ⌥Space costuma estar livre). Mostra e esconde. `Esc` fecha, e é registado apenas enquanto o orb está visível — capturá-lo permanentemente roubava o Esc ao Vim e a tudo o resto.
 
-```js
-globalShortcut.register('Alt+Space', toggleOrb)
-```
-`⌥Space` é bom (⌘Space é Spotlight, ⌥Space costuma estar livre). Configurável.
+Fase futura: duplo-toque num modificador (à la Raycast). O `globalShortcut` do Electron **não** consegue detetar double-tap; precisa de um hook nativo como o `uiohook-napi`, que exige a permissão de Acessibilidade.
 
-**Duplo-toque num modificador** (ex.: `⌃⌃`, à la Raycast) — Nota: o `globalShortcut` do Electron **não consegue** detetar double-tap. Precisas de um hook nativo tipo `uiohook-napi`, que exige a permissão de **Accessibility** no macOS. Vale a pena, mas é fase 2.
+### Wake word e palmas — descartados
 
-**2. Wake word "Jarvis" (opt-in — a UX clássica)**
+A ideia era dizer "Jarvis" ou bater duas palmas para o orb aparecer. **Foi posta de lado**, e a razão vale a pena ficar escrita porque é fácil querer reabri-la.
 
-Duas opções sérias:
+As duas exigem o **microfone permanentemente aberto**, com o ponto laranja para sempre na menu bar. Isso entra em conflito direto com a decisão de que o Jarvis **não ouve quando está escondido** — que é o comportamento que se quis explicitamente.
 
-| | openWakeWord | Picovoice Porcupine |
-|---|---|---|
-| Licença | Open source | Comercial, com tier pessoal gratuito |
-| Precisão | Em alguns testes **melhor** que Porcupine | Muito robusto a ruído |
-| Custom words | Sim, mas precisas de treinar (requer saber ML) | Console web, gera o modelo |
-| **"Jarvis"** | Treinas | **Já vem como keyword built-in** |
-| VAD | Silero incluído | Incluído |
-| SDK Node/Web | Parcial | Sim, oficial |
+Havia como resolver o conflito: separar "ouvir para acordar" (um modelo minúsculo local, que só responde sim/não à palavra e nunca transcreve nem envia nada) de "ouvir para conversar" (o pipeline completo). As opções eram o [Picovoice Porcupine](https://picovoice.ai/blog/complete-guide-to-wake-word/) — que já traz a keyword "Jarvis" mas é comercial e exige chave —, o [openWakeWord](https://github.com/dscripka/openWakeWord) — open source, com um modelo "hey jarvis" pré-treinado, mas de ecossistema Python —, ou reaproveitar o whisper local para transcrever só frases curtas quando escondido.
 
-**Recomendação: Porcupine** para a v1 — literalmente já tem a keyword "Jarvis", SDK de Node oficial, corre offline com custo de CPU quase nulo. Se depois quiseres 100% open source, migras para openWakeWord.
+As palmas eram tecnicamente triviais (passa-alto >2 kHz, deteção de transiente, exigir dois separados por 150–600 ms) mas garantiam falsos positivos: portas, teclados mecânicos, palmas num vídeo.
 
-**3. Duas palmas (experimental, opt-in)**
+**Nada disto está implementado.** O atalho é a única forma de invocar.
 
-É fazível, mas sê realista sobre os custos:
-
-- Exige o **microfone permanentemente aberto** → o ponto laranja de "mic em uso" fica sempre na tua menu bar, e há custo de bateria.
-- **Falsos positivos** garantidos: fechar uma porta, teclado mecânico, palmas num vídeo do YouTube.
-
-Se quiseres na mesma, o algoritmo:
-```
-1. High-pass filter > 2 kHz (a palma é banda larga e aguda; a voz não)
-2. Detetar onset por spectral flux (salto brusco de energia entre frames)
-3. Exigir amplitude > threshold E ataque < 20 ms E decay rápido
-4. Exigir 2 transientes separados por 150–600 ms
-5. Cooldown de 2 s
-```
-Existem implementações Node de referência (`clap-detector`, `clap-trigger`), mas vais querer o teu próprio para calibrar o threshold. **Sugestão: mete um slider de sensibilidade nas definições e desliga por defeito.**
-
-> **Nota honesta:** o wake word resolve o mesmo problema (mãos livres) com muito menos falsos positivos e o mesmo custo de mic aberto. As palmas são fixes de demo; o "Jarvis" é o que vais usar todos os dias.
 
 ---
 
@@ -407,7 +383,6 @@ Clonar a tua própria voz é o teu direito. Se o áudio que tens for de outra pe
 │                                                                          │
 │  Tray + globalShortcut + gestão de janelas                               │
 │  uiohook-napi (double-tap de modificador)                                │
-│  Porcupine (wake word "Jarvis")                                          │
 │                                                                          │
 │  ┌── Sidecars (spawn, em extraResources) ──────────────┐                  │
 │  │  whisper.cpp  --model large-v3-turbo  (STT)         │                  │
@@ -536,8 +511,8 @@ Mic → Silero VAD → whisper.cpp (sidecar) → Gemini 3 Flash → Fish Audio (
 **Fase 2 — A tua voz + fluidez**
 Clonar a voz no Fish Audio. Streaming por frase. Barge-in. Legendas. Modo B (overlay imersivo). Popover de definições.
 
-**Fase 3 — Mãos livres e polish**
-Porcupine "Jarvis". Double-tap de modificador (`uiohook-napi`). Palmas (opt-in, com slider). Persistência de conversa. Animações de transição entre estados.
+**Fase 3 — Polish**
+Double-tap de modificador (`uiohook-napi`). Persistência de conversa. Animações de transição entre estados. *(Wake word e palmas descartados — ver §2.5.)*
 
 **Fase 4 — Jarvis a sério**
 Tool calling no Gemini (calendário, ficheiros, browser, shell, controlo do Mac). Memória persistente. Skills. *É aqui que vais querer olhar para como o Hermes Agent modela skills e memória.*
@@ -594,8 +569,7 @@ Duas notas que valem para as fases seguintes:
 **Apple Silicon**
 - [Best Local TTS Models for Mac 2026](https://www.murmurtts.com/blog/local-tts-models-mac-creator-guide-2026) · [Qwen3-TTS on Apple Silicon (MLX)](https://github.com/kapi2800/qwen3-tts-apple-silicon) · [MimikaStudio](https://boltzmannentropy.github.io/mimikastudio.github.io/)
 
-**Wake word & VAD**
-- [Wake Word Detection Guide 2026 — Picovoice](https://picovoice.ai/blog/complete-guide-to-wake-word/) · [openWakeWord](https://github.com/dscripka/openWakeWord)
+**VAD**
 
 **Electron & orb**
 - [Frameless Window](https://www.electronjs.org/docs/latest/tutorial/custom-window-styles) · [BaseWindow options](https://www.electronjs.org/docs/latest/api/structures/base-window-options) · [electron-builder — Application Contents](https://www.electron.build/docs/contents/) · [ElevenLabs UI Orb component](https://ui.elevenlabs.io/docs/components/orb) · [Codrops — 3D Audio Visualizer with Three.js](https://tympanus.net/codrops/2025/06/18/coding-a-3d-audio-visualizer-with-three-js-gsap-web-audio-api/) · [voiceorb (GLSL orb)](https://github.com/aguscruiz/voiceorb) · [clap-detector](https://www.npmjs.com/package/clap-detector) · [Clap detection — 0110.be](https://0110.be/posts/Clap_detection_-_Trigger_your_anything)

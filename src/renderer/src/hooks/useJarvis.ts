@@ -44,8 +44,6 @@ export function useJarvis(): JarvisSession {
    * de arrancar depois de a visibilidade já ter mudado.
    */
   const visible = useRef(true)
-  /** A ativação por voz está disponível? Decide se o microfone pára ao esconder. */
-  const wakeEnabled = useRef(false)
 
   // O estado do orb durante a fala é do renderer: só ele sabe quando a fila de
   // reprodução esvazia. O resto vem do orquestrador.
@@ -74,15 +72,12 @@ export function useJarvis(): JarvisSession {
       visible.current = shown
       if (shown) {
         mic.current?.resume()
-        return
+      } else {
+        mic.current?.pause()
+        playback.current?.reset()
+        replyRef.current = ''
+        setConversation({ transcript: '', reply: '' })
       }
-
-      playback.current?.reset()
-      replyRef.current = ''
-      setConversation({ transcript: '', reply: '' })
-      // Escondido, o microfone só continua se houver ativação por voz — e nessa
-      // altura o que ouve vai por um canal que nunca sai da máquina.
-      if (!wakeEnabled.current) mic.current?.pause()
     })
   }, [])
 
@@ -165,7 +160,6 @@ export function useJarvis(): JarvisSession {
         await playback.current?.resume()
 
         const audio = await window.jarvis.getAudioConfig()
-        wakeEnabled.current = audio.wakeEnabled
         if (!audio.micEnabled) {
           // Modo de captura: não há microfone, e portanto nada por que esperar.
           setMicReady(true)
@@ -175,10 +169,6 @@ export function useJarvis(): JarvisSession {
         mic.current = await startMicrophone(
           {
             onSpeechStart: () => {
-              // Escondido, estamos só à espera da palavra de ativação: nada de
-              // mudar o estado do orb nem de interromper o que quer que seja.
-              if (!visible.current) return
-
               // Falar por cima do Jarvis interrompe-o: a fila cala-se já, e o
               // utterance que aí vem cancela o turno no main.
               if (stateRef.current === 'speaking') {
@@ -188,19 +178,11 @@ export function useJarvis(): JarvisSession {
               apply('listening')
             },
             onMisfire: () => {
-              if (visible.current && stateRef.current === 'listening') apply('idle')
+              if (stateRef.current === 'listening') apply('idle')
             },
-            // Adiantar a transcrição só faz sentido quando há um turno à espera
-            // dela; escondido, seria trabalho para deitar fora.
-            onPrefetch: (id, wav) => {
-              if (visible.current) window.jarvis.prefetchStt(id, wav)
-            },
+            onPrefetch: (id, wav) => window.jarvis.prefetchStt(id, wav),
             onPrefetchDiscard: () => window.jarvis.discardPrefetch(),
             onUtterance: (wav, prefetchId) => {
-              if (!visible.current) {
-                window.jarvis.sendWakeUtterance(wav)
-                return
-              }
               // O par deste log é o `turno N: ... bytes` do main. Se este
               // aparecer sozinho, a mensagem perdeu-se na fronteira IPC.
               console.log(`[jarvis] utterance ${wav.length} bytes → main`)
@@ -211,7 +193,7 @@ export function useJarvis(): JarvisSession {
         )
 
         // Pode ter sido escondido enquanto o microfone arrancava.
-        if (!visible.current && !wakeEnabled.current) mic.current.pause()
+        if (!visible.current) mic.current.pause()
 
         levels.setMic(mic.current.analyser)
         setMicReady(true)

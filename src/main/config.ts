@@ -61,26 +61,6 @@ export interface JarvisConfig {
     /** Fala mais curta do que isto é descartada como estalido. */
     minSpeechMs: number
   }
-  wake: {
-    /**
-     * Com o orb escondido, ouvir à espera da palavra de ativação.
-     *
-     * **Só funciona com o whisper.cpp instalado.** Nada é enviado para lado
-     * nenhum: a transcrição é local e o resultado só serve para responder
-     * "disseram a palavra? sim/não". Se o STT fosse o Gemini, isto passaria a
-     * mandar tudo o que dizes ao dia inteiro para a Google — por isso, nesse
-     * caso, fica desligado.
-     */
-    enabled: boolean
-    word: string
-    /**
-     * Acima disto nem vale a pena transcrever. Uma ativação é curta — mesmo
-     * "Jarvis, que horas são?" não passa de dois segundos — e este limite é o
-     * que impede o whisper de correr sobre conversas inteiras que não lhe
-     * dizem respeito.
-     */
-    maxUtteranceMs: number
-  }
 }
 
 /**
@@ -120,8 +100,7 @@ const DEFAULTS: JarvisConfig = {
     positiveThreshold: 0.4,
     negativeThreshold: 0.25,
     minSpeechMs: 100
-  },
-  wake: { enabled: true, word: 'jarvis', maxUtteranceMs: 3000 }
+  }
 }
 
 let cached: JarvisConfig | null = null

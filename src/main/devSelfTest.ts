@@ -6,13 +6,6 @@ import type { Orchestrator } from './pipeline/orchestrator.js'
 import { log, logError } from './log.js'
 
 /**
- * `JARVIS_SELFTEST_WAKE=1` injeta o WAV pelo canal da ativação por voz, com o
- * orb escondido, em vez do caminho normal. Serve para verificar que a palavra é
- * reconhecida e que o comando agarrado a ela é respondido.
- */
-const WAKE = process.env['JARVIS_SELFTEST_WAKE'] === '1'
-
-/**
  * Corre o pipeline inteiro a partir de um WAV, sem microfone.
  *
  *   JARVIS_SELFTEST=/tmp/pergunta.wav npm run dev
@@ -92,11 +85,6 @@ export async function runSelfTest(
       const binary = atob(${JSON.stringify(wav.toString('base64'))})
       const bytes = new Uint8Array(binary.length)
       for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i)
-
-      if (${WAKE ? 'true' : 'false'}) {
-        window.jarvis.sendWakeUtterance(bytes)
-        return
-      }
 
       const prefetch = ${vad.prefetchStt ? 'true' : 'false'}
       let id = null

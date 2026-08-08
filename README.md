@@ -4,7 +4,8 @@ Assistente de voz pessoal para macOS: um orb 3D que flutua por cima de tudo,
 ouve, pensa e responde com uma voz clonada.
 
 O desenho completo — visual, pipeline de áudio, escolha de modelos, orçamento de
-latência e packaging — está em [docs/IDEACAO.md](docs/IDEACAO.md).
+latência e packaging — está em [docs/IDEACAO.md](docs/IDEACAO.md). Para trabalhar
+no código, [CLAUDE.md](CLAUDE.md) tem o mapa e as armadilhas.
 
 ## Estado: Fase 1 — falar e ser respondido
 
@@ -14,8 +15,9 @@ mic → Silero VAD → STT → Gemini → chunker por frase → Fish Audio → p
 
 O que já existe:
 
-- HUD transparente always-on-top, click-through seletivo, app só de menu bar,
-  atalho `⌥Space` (fase 0)
+- HUD transparente always-on-top, **totalmente click-through**, app só de menu
+  bar, atalho `⌥Space` para mostrar e `Esc` para esconder
+- **Escondido não ouve**: o microfone pára com a janela
 - Microfone contínuo com **Silero VAD** a decidir quando acabaste de falar
 - **Transcrição adiantada**: começa no primeiro instante de silêncio, em paralelo
   com a espera de confirmação do VAD. Quando a frase fecha, já está feita
@@ -30,9 +32,9 @@ O que já existe:
   começa a ser dita, com a tua transcrição por cima
 - **Erros ditos em voz alta**: uma chave em falta é anunciada, não fica só a
   piscar no ecrã
-- **Ativação por voz**: com o orb escondido, dizer "Jarvis" abre-o. A pergunta
-  dita na mesma respiração é respondida sem precisar de repetir
 - Orb ligado a `AnalyserNode` reais — mexe-se com a tua voz e com a resposta
+
+**Latência de um turno já quente, medida no M4: ~1,0 s.**
 
 ## Arrancar
 
@@ -54,35 +56,32 @@ Na primeira execução é criado um `config.json` em
 
 ```jsonc
 {
-  "gemini": { "apiKey": "…", "model": "gemini-2.5-flash" },
-  "fish":   { "apiKey": "…", "referenceId": "…", "model": "s2.1-pro-free" },
-  "stt":    { "provider": "auto" },   // auto | whisper.cpp | gemini
+  "gemini": {
+    "apiKey": "…",
+    "model": "gemini-2.5-flash",
+    "thinking": false   // ligar triplica o tempo até à primeira palavra
+  },
+  "fish": { "apiKey": "…", "referenceId": "…", "model": "s2.1-pro-free" },
+  "stt": {
+    "provider": "auto",  // auto | whisper.cpp | gemini
+    "prompt": "…"        // enviesa o whisper para o vocabulário certo
+  },
   "language": "pt",
   "bargeIn": true,
-  "wake":   { "enabled": true, "word": "jarvis", "maxUtteranceMs": 3000 }
+  "vad": {
+    "redemptionMs": 250,      // silêncio antes de dar a frase por terminada
+    "prefetchStt": true,      // transcrever durante essa espera
+    "positiveThreshold": 0.4, // ⬆ se reagir a ruído, ⬇ se não te apanhar
+    "negativeThreshold": 0.25,
+    "minSpeechMs": 100
+  }
 }
 ```
 
-### Ativação por voz
-
-Com o orb escondido, dizer **"Jarvis"** abre-o. Se disseres a pergunta na mesma
-respiração — *"Jarvis, que horas são?"* — ela é respondida logo, sem precisares
-de repetir.
-
-**Exige o whisper.cpp instalado**, e desliga-se sozinha se não estiver. Ouvir à
-espera de uma palavra com o Gemini como STT significaria mandar tudo o que dizes
-ao dia inteiro para a Google — o oposto do que se pretende. Com o whisper, a
-transcrição é local e o resultado só serve para responder *"disseram a palavra?
-sim ou não"*; se não disseram, o áudio é deitado fora sem sair da máquina.
-
-Frases acima de `maxUtteranceMs` nem chegam a ser transcritas: uma ativação é
-curta, e este limite é o que impede o whisper de correr sobre conversas
-inteiras.
-
-**O microfone fica aberto sempre** enquanto isto estiver ligado, e portanto o
-ponto laranja do macOS fica permanentemente na menu bar. Não há como contornar
-isso. Para desligar, põe `wake.enabled` a `false` — o orb passa a abrir só com
-`⌥Space`.
+Os comentários de cada campo, com os números que justificam os valores, estão em
+[`src/main/config.ts`](src/main/config.ts). O **system prompt não é
+configurável** — vive em código, porque a regra da primeira frase curta é o que
+mantém a resposta a começar em ~400 ms e não é uma questão de gosto.
 
 Em alternativa, um `.env` na raiz do projeto (ver [`.env.example`](.env.example)):
 
@@ -141,7 +140,7 @@ Requer `git`, `cmake` e as Command Line Tools (`xcode-select --install`).
 | | |
 |---|---|
 | `npm run dev` | Dev com HMR no renderer |
-| `npm test` | Testes (chunker por frase) |
+| `npm test` | Testes do chunker, do parser SSE e da janela de áudio |
 | `npm run typecheck` | TypeScript |
 | `npm run build` | Typecheck + bundle para `out/` |
 | `npm run build:mac` | `.dmg` arm64 em `dist/` |
@@ -150,6 +149,18 @@ Requer `git`, `cmake` e as Command Line Tools (`xcode-select --install`).
 | `npm run setup:whisper` | Instala o STT local |
 | `npm run gen:tray` | Regenera os ícones da menu bar |
 
+
+## Diagnosticar o pipeline sem microfone
+
+```bash
+say -o /tmp/p.wav --data-format=LEI16@16000 "olá jarvis, que horas são"
+JARVIS_SELFTEST=/tmp/p.wav npm run dev
+```
+
+Injeta o WAV pelo mesmo caminho de um utterance real — renderer, contextBridge,
+IPC, orquestrador — e imprime o tempo de cada etapa e a legenda que resultou.
+`JARVIS_SELFTEST_RUNS=3` repete, que é a única forma de ver a latência com o
+whisper-server já quente.
 
 ## Afinar o orb sem olhar para o ecrã
 
@@ -172,9 +183,10 @@ As variantes já avaliadas estão em [docs/orb/](docs/orb/).
 ```
 src/
 ├── main/              processo principal
-│   ├── services/      gemini, stt, tts — tudo o que fala com a rede
+│   ├── services/      gemini, stt, tts, whisper-server
 │   ├── pipeline/      orquestrador + chunker por frase
-│   └── config.ts      chaves de API
+│   ├── config.ts      config e system prompt
+│   └── errors.ts      erros que o Jarvis diz em voz alta
 ├── preload/           ponte contextIsolated (window.jarvis)
 ├── shared/            tipos partilhados entre main e renderer
 └── renderer/          React + React Three Fiber
@@ -201,6 +213,10 @@ Ver [`scripts/copy-vad-assets.mjs`](scripts/copy-vad-assets.mjs).
 do canvas em vez de `Bloom` no `EffectComposer` — o pós-processamento com fundo
 transparente tende a devolver um retângulo preto.
 
-**O canvas tem `pointer-events: none`.** É o que permite ao `elementFromPoint`
-chegar ao círculo de hit-test por baixo, que decide onde a janela deixa de ser
-click-through.
+**A HUD inteira é click-through**, exceto o aviso de configuração. O orb não é
+arrastável nem clicável: um círculo de 400 px no meio do ecrã a engolir cliques
+era pior do que a comodidade de o mover.
+
+**A transcrição arranca antes de o VAD confirmar o fim da frase.** Essa espera
+era tempo morto; agora é durante ela que o whisper trabalha, o que tira ~250 ms
+do caminho crítico. Se a fala retomar, o trabalho deita-se fora.
