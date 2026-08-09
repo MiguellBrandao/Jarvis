@@ -31,8 +31,16 @@ export interface JarvisConfig {
      *
      * É o custo fixo mais direto da latência percebida: cada milissegundo aqui
      * é um milissegundo à espera. Baixar demais corta quem faz pausas a pensar.
-     * Com o `prefetch` ligado, esta espera deixa de ser tempo morto — é durante
-     * ela que a transcrição corre.
+     *
+     * **O prefetch só paga parte.** A espera é aproveitada para transcrever,
+     * mas a transcrição de uma frase curta já cabia nos 250 ms: medido a 250,
+     * 400, 500 e 700 ms com o mesmo áudio, o que sobra no caminho crítico anda
+     * entre 0 e 50 ms em todos eles. Subir de 250 para 400 recupera esses ~50 ms
+     * e acrescenta 150 de silêncio, ou seja custa ~100 ms líquidos.
+     *
+     * Atenção ao medir: o `concluído em Xms` do self-test **não** inclui esta
+     * espera — ela acontece antes de o cronómetro do turno arrancar. Um turno
+     * que continue a fechar em ~1,0 s não quer dizer que a mudança foi de graça.
      */
     redemptionMs: number
     /**
@@ -51,7 +59,21 @@ export interface JarvisConfig {
      * Jarvis começar a reagir a coisas que não disseste.
      */
     positiveThreshold: number
-    /** Abaixo disto o Silero considera que a fala parou. */
+    /**
+     * Abaixo disto o Silero considera que a fala parou, e começa a contar o
+     * `redemptionMs`.
+     *
+     * É este, e não o `redemptionMs`, o botão para quem é interrompido a meio
+     * da frase. A meio de uma frase a confiança não cai a zero — cai para um
+     * valor baixo mas não nulo, numa inspiração ou numa sílaba dita sem ênfase.
+     * Se esse valor ficar abaixo do limiar, a contagem arranca sem ser preciso.
+     * No fim a sério a confiança desaba, por isso descer este número atrasa o
+     * fim verdadeiro em pouco mais do que um frame (32 ms), mas evita arrancar
+     * a contagem nas pausas.
+     *
+     * Descer demais tem o efeito oposto: a frase nunca fecha enquanto houver
+     * ruído de fundo, e o Jarvis fica à espera.
+     */
     negativeThreshold: number
     /** Fala mais curta do que isto é descartada como estalido. */
     minSpeechMs: number
@@ -68,10 +90,15 @@ const DEFAULTS: JarvisConfig = {
   language: 'pt',
   bargeIn: true,
   vad: {
-    redemptionMs: 250,
+    // 400 em vez de 250: a 250 uma pausa a pensar a meio da frase fechava o
+    // turno, e "tu consegues / tudo quanto eu falo" chegou a virar dois turnos.
+    // Custa 150 ms reais — o prefetch não os absorve (ver acima).
+    redemptionMs: 400,
     prefetchStt: true,
     positiveThreshold: 0.4,
-    negativeThreshold: 0.25,
+    // 0.15 em vez de 0.25 pela mesma razão, mas quase sem custo: é o que impede
+    // a contagem de arrancar numa inspiração a meio da frase.
+    negativeThreshold: 0.15,
     minSpeechMs: 100
   }
 }

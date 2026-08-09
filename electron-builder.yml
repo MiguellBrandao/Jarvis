@@ -28,6 +28,10 @@ mac:
     # Obrigatório a partir da fase 1 — sem isto a app crasha ao pedir o microfone.
     NSMicrophoneUsageDescription: >-
       O Jarvis precisa do microfone para te ouvir quando o invocas.
+    # O texto que o macOS mostra na primeira vez que o Jarvis controla o Spotify
+    # ou abre uma aplicação. Sem esta chave o pedido é recusado em silêncio.
+    NSAppleEventsUsageDescription: >-
+      O Jarvis precisa disto para controlar a música e abrir aplicações quando lho pedes.
   hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist

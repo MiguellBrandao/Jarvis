@@ -33,6 +33,7 @@ O que já existe:
   começa a ser dita, com a tua transcrição por cima
 - **Erros ditos em voz alta**: uma chave em falta é anunciada, não fica só a
   piscar no ecrã
+- **Controlo do Spotify e abertura de apps por voz** — ver abaixo
 - Orb ligado a `AnalyserNode` reais — mexe-se com a tua voz e com a resposta
 
 **Latência de um turno já quente, medida no M4: ~1,0 s.**
@@ -67,10 +68,10 @@ Na primeira execução é criado um `config.json` em
   "language": "pt",               // decide o prompt do whisper e a língua das respostas
   "bargeIn": true,
   "vad": {
-    "redemptionMs": 250,      // silêncio antes de dar a frase por terminada
+    "redemptionMs": 400,      // silêncio antes de dar a frase por terminada
     "prefetchStt": true,      // transcrever durante essa espera
     "positiveThreshold": 0.4, // ⬆ se reagir a ruído, ⬇ se não te apanhar
-    "negativeThreshold": 0.25,
+    "negativeThreshold": 0.15,// ⬇ se te cortar a meio da frase
     "minSpeechMs": 100
   }
 }
@@ -133,6 +134,41 @@ fallback via Gemini.
 
 Requer `git`, `cmake` e as Command Line Tools (`xcode-select --install`).
 
+## O que o Jarvis consegue fazer
+
+Além de responder, age. Tudo por AppleScript: sem login, sem rede, ~120 ms.
+
+```
+"passa à frente"            "volta atrás"          "pausa"
+"põe o volume a 40"         "põe no máximo"        "desliga o aleatório"
+"que música é esta?"        "abre as notas"        "fecha o spotify"
+"sai do discord"            "abre o spotify e a calculadora"
+```
+
+A primeira vez que o fizer, o macOS pergunta se autorizas o Jarvis a controlar o
+Spotify. Sem isso, as ações falham — e o Jarvis diz porquê em voz alta.
+
+**Fechar é um `quit` normal, não um `kill`**: uma app com trabalho por guardar
+mostra a caixa de "quer guardar?" em vez de perder o que lá estava. Com um
+microfone sempre aberto, o pior caso de um engano tem de ser uma janela a
+perguntar. O Jarvis também não se fecha a si próprio — morreria antes de o dizer.
+
+**Como está desenhado, e porquê.** O modelo escolhe de um **menu fechado** de
+verbos; nunca escreve AppleScript, um caminho ou um comando. A lista de apps que
+pode abrir é construída a partir do que está mesmo instalado. Com um microfone
+sempre aberto e um STT que erra, o pior caso tem de ser uma música saltada.
+
+A confirmação falada vem na mesma chamada que a ação, num campo `resposta` da
+ferramenta. O ciclo habitual — pedir, executar, devolver, falar — custava uma
+segunda ida ao Gemini e levava o turno de ~1,0 s para ~1,4 s.
+
+"Que música é esta?" não gasta ferramenta nenhuma: a faixa a tocar entra no
+system prompt pelo mesmo caminho da data e da hora.
+
+**O que não faz:** escolher playlists por nome. O dicionário AppleScript do
+Spotify não as expõe, e procurá-las exigiria a Web API com OAuth e uma conta
+Premium. Ficou de fora.
+
 ## Comandos
 
 | | |
@@ -182,6 +218,7 @@ As variantes já avaliadas estão em [docs/orb/](docs/orb/).
 src/
 ├── main/              processo principal
 │   ├── services/      gemini, stt, tts, whisper-server
+│   ├── actions/       Spotify e abrir apps (AppleScript)
 │   ├── pipeline/      orquestrador + chunker por frase
 │   ├── config.ts      config e system prompt
 │   └── errors.ts      erros que o Jarvis diz em voz alta

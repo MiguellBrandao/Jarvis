@@ -2,6 +2,8 @@ import type { OrbState } from '../../shared/orb.js'
 import type { AudioConfig, ConfigStatus, PipelineEvent } from '../../shared/pipeline.js'
 import { loadConfig } from '../config.js'
 import { sttPromptFor, systemPromptFor } from '../prompts.js'
+import { appsInstaladas, executar, ferramentasPara } from '../actions/index.js'
+import { aTocar } from '../actions/spotify.js'
 import { streamGenerate, type GeminiTurn } from '../services/gemini.js'
 import { createSttProvider, isWhisperInstalled } from '../services/stt.js'
 import { createTtsProvider } from '../services/tts.js'
@@ -222,6 +224,21 @@ export class Orchestrator {
     const seconds = ((wav.length - 44) / 2 / 16_000).toFixed(1)
     log(`turno ${turnId}: ${wav.length} bytes (${seconds}s) → ${stt.name}`)
 
+    // A faixa a tocar não depende da transcrição, por isso é pedida já e só
+    // esperada na altura de montar o prompt: o osascript (~50 ms) corre durante
+    // o STT em vez de somar a ele. Com o Spotify fechado devolve null e não
+    // aparece no prompt.
+    // Idem para a lista de apps: vai nas declarações das ferramentas, e ler o
+    // disco não depende do que foi dito. Em cache por um minuto.
+    const apps = appsInstaladas().catch(() => [] as string[])
+
+    const musica = aTocar().catch((error: unknown) => {
+      // Uma falha aqui é quase sempre a permissão de Automação por conceder.
+      // Não é motivo para deitar o turno abaixo — perde-se o contexto da música.
+      logError('não consegui ler o Spotify:', error)
+      return null
+    })
+
     // Se a transcrição já arrancou durante o silêncio, aproveita-a: nessa
     // altura o whisper já teve `redemptionMs` para trabalhar.
     const prefetch = this.pendingPrefetch
@@ -287,16 +304,31 @@ export class Orchestrator {
     }
 
     mark('llm')
-    for await (const delta of streamGenerate({
+    for await (const evento of streamGenerate({
       apiKey: config.gemini.apiKey,
       model: config.gemini.model,
-      // Construído a cada turno: leva a data e a hora do momento.
-      systemPrompt: systemPromptFor(config.language),
+      // Construído a cada turno: leva a data, a hora e o que está a tocar.
+      systemPrompt: systemPromptFor(config.language, new Date(), await musica),
       history: this.history.slice(-HISTORY_TURNS),
       thinking: config.gemini.thinking,
+      tools: ferramentasPara(await apps),
       signal
     })) {
       if (!reply) log(`turno ${turnId}: llm primeiro delta ${since('llm')}ms`)
+
+      // Uma chamada de ferramenta traz consigo o que dizer, no campo `resposta`.
+      // Executamos primeiro e falamos depois — dizer "já está" antes de estar
+      // seria mentira em qualquer caso em que a ação falhasse.
+      let delta: string
+      if (evento.tipo === 'chamada') {
+        const dito = await this.agir(turnId, evento.nome, evento.args)
+        // Um pedido pode trazer duas ferramentas ("abre o X e fecha o Y"), e
+        // cada uma traz a sua confirmação. Sem o espaço colavam-se numa palavra.
+        delta = reply && !/\s$/.test(reply) ? ` ${dito}` : dito
+      } else {
+        delta = evento.texto
+      }
+
       reply += delta
       for (const sentence of chunker.push(delta)) pending.push(speak(sentence))
     }
@@ -314,6 +346,25 @@ export class Orchestrator {
     if (!this.emittedAudio) this.emit({ type: 'reply-done', text: reply })
     this.emit({ type: 'audio-done', turnId })
     log(`turno ${turnId}: concluído em ${since('turno')}ms`)
+  }
+
+  /**
+   * Executa uma ferramenta e devolve o que dizer em voz alta.
+   *
+   * O histórico fica com a confirmação falada como se fosse uma resposta normal,
+   * em vez do par `functionCall`/`functionResponse` que a API prevê. É
+   * deliberado: o que importa aos turnos seguintes é o que foi dito — é isso que
+   * a regra de não repetir "senhor" lê — e assim evita-se a segunda ida à rede.
+   */
+  private async agir(
+    turnId: number,
+    nome: string,
+    args: Record<string, unknown>
+  ): Promise<string> {
+    mark(`acao:${turnId}`)
+    const { fala } = await executar(nome, args)
+    log(`turno ${turnId}: ação ${nome} em ${since(`acao:${turnId}`)}ms`)
+    return fala
   }
 
   private fail(error: unknown): void {

@@ -26,8 +26,13 @@ export interface GeminiTurn {
   parts: GeminiPart[]
 }
 
+interface ResponsePart {
+  text?: string
+  functionCall?: { name?: string; args?: Record<string, unknown> }
+}
+
 interface GeminiResponse {
-  candidates?: { content?: { parts?: { text?: string }[] }; finishReason?: string }[]
+  candidates?: { content?: { parts?: ResponsePart[] }; finishReason?: string }[]
   usageMetadata?: {
     promptTokenCount?: number
     candidatesTokenCount?: number
@@ -36,10 +41,26 @@ interface GeminiResponse {
   error?: { message?: string; status?: string }
 }
 
-function collectText(payload: GeminiResponse): string {
-  return (payload.candidates?.[0]?.content?.parts ?? [])
-    .map((part) => part.text ?? '')
-    .join('')
+/**
+ * O que o stream entrega. Deixou de ser só texto quando o Jarvis passou a poder
+ * agir: o mesmo stream pode trazer uma chamada de ferramenta em vez de palavras.
+ */
+export type GeminiEvento =
+  | { tipo: 'texto'; texto: string }
+  | { tipo: 'chamada'; nome: string; args: Record<string, unknown> }
+
+function collectEvents(payload: GeminiResponse): GeminiEvento[] {
+  const eventos: GeminiEvento[] = []
+
+  for (const part of payload.candidates?.[0]?.content?.parts ?? []) {
+    if (part.functionCall?.name) {
+      eventos.push({ tipo: 'chamada', nome: part.functionCall.name, args: part.functionCall.args ?? {} })
+    } else if (part.text) {
+      eventos.push({ tipo: 'texto', texto: part.text })
+    }
+  }
+
+  return eventos
 }
 
 async function failure(response: Response, model: string): Promise<Error> {
@@ -84,8 +105,10 @@ export async function* streamGenerate(options: {
   history: GeminiTurn[]
   thinking: boolean
   signal: AbortSignal
-}): AsyncGenerator<string> {
-  const { apiKey, model, systemPrompt, history, thinking, signal } = options
+  /** Declarações de funções. Omitir deixa o modelo só a falar. */
+  tools?: readonly unknown[]
+}): AsyncGenerator<GeminiEvento> {
+  const { apiKey, model, systemPrompt, history, thinking, signal, tools } = options
 
   const response = await fetch(`${BASE}/models/${model}:streamGenerateContent?alt=sse`, {
     method: 'POST',
@@ -94,6 +117,7 @@ export async function* streamGenerate(options: {
     body: JSON.stringify({
       contents: history,
       systemInstruction: { parts: [{ text: systemPrompt }] },
+      ...(tools?.length ? { tools: [{ functionDeclarations: tools }] } : {}),
       generationConfig: {
         temperature: 0.7,
         maxOutputTokens: 1024,
@@ -113,35 +137,33 @@ export async function* streamGenerate(options: {
   let finishReason: string | undefined
   let usage: GeminiResponse['usageMetadata']
 
-  const handle = (payload: string): string | null => {
-    if (!payload || payload === '[DONE]') return null
+  const handle = (payload: string): GeminiEvento[] => {
+    if (!payload || payload === '[DONE]') return []
     try {
       const parsed = JSON.parse(payload) as GeminiResponse
       finishReason = parsed.candidates?.[0]?.finishReason ?? finishReason
       usage = parsed.usageMetadata ?? usage
-      return collectText(parsed) || null
+      return collectEvents(parsed)
     } catch {
       // Um evento truncado no fim do stream não deve deitar o turno abaixo.
-      return null
+      return []
     }
   }
 
   for await (const chunk of response.body as unknown as AsyncIterable<Uint8Array>) {
     for (const payload of parser.push(decoder.decode(chunk, { stream: true }))) {
-      const text = handle(payload)
-      if (text) {
+      for (const evento of handle(payload)) {
         emitted = true
-        yield text
+        yield evento
       }
     }
   }
 
   const tail = parser.flush()
   if (tail !== null) {
-    const text = handle(tail)
-    if (text) {
+    for (const evento of handle(tail)) {
       emitted = true
-      yield text
+      yield evento
     }
   }
 
@@ -194,5 +216,8 @@ export async function generate(options: {
   const payload = (await response.json()) as GeminiResponse
   if (payload.error) throw new Error(payload.error.message ?? 'erro do Gemini')
 
-  return collectText(payload).trim()
+  return collectEvents(payload)
+    .map((evento) => (evento.tipo === 'texto' ? evento.texto : ''))
+    .join('')
+    .trim()
 }

@@ -20,8 +20,25 @@ const ASSET_BASE = '/vad/'
 const FRAME_SAMPLES = 512
 const FRAME_MS = (FRAME_SAMPLES / UTTERANCE_SAMPLE_RATE) * 1000
 
-/** Áudio guardado antes do início da fala, para não cortar a primeira sílaba. */
-const PRE_SPEECH_PAD_MS = 250
+/**
+ * Áudio guardado antes do início da fala, para não cortar a primeira sílaba.
+ *
+ * Era 250 ms, e não chegava: o Silero precisa de vários frames de probabilidade
+ * a subir antes de declarar fala, e esses frames **já são fala** — saem do
+ * mesmo buffer. Medido em 13 utterances reais, o silêncio que sobrava à frente
+ * nunca passou de 190 ms e em 4 delas era zero, ou seja o início da palavra
+ * tinha sido comido.
+ *
+ * É essa a causa dos erros que pareciam ser do modelo. Cortar 120 ms ao início
+ * de gravações que transcreviam bem reproduz os erros exatos que se viam:
+ * "ótimo" passa a "Atimo.", e "Olá Jarvis tudo bem" passa a "Lá já ar viu-se
+ * tudo bem". Não é o Whisper a ouvir mal — é a primeira sílaba nunca lhe chegar.
+ *
+ * 600 ms dão 18 frames de folga. Não custa latência: o `audio_ctx` já está no
+ * mínimo (512) para tudo abaixo de ~9 s, por isso mais meio segundo de áudio
+ * não muda o tempo de transcrição.
+ */
+const PRE_SPEECH_PAD_MS = 600
 const PRE_ROLL_FRAMES = Math.ceil(PRE_SPEECH_PAD_MS / FRAME_MS)
 
 /** Fala mínima antes de valer a pena adiantar a transcrição. */

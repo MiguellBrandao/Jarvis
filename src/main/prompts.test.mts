@@ -12,6 +12,14 @@ test('o prompt do STT é escrito na própria língua', () => {
   assert.match(sttPromptFor('en'), /English/)
 })
 
+test('o prompt do STT leva o nome — sem ele sai "já reviu-se"', () => {
+  // Medido nas gravações reais: é a única palavra do prompt que muda resultados.
+  // Frases-exemplo além dela sangravam para a transcrição.
+  for (const language of ['pt', 'pt-BR', 'en', 'es', 'fr', 'it', 'de']) {
+    assert.match(sttPromptFor(language), /Jarvis/, `falta o nome em ${language}`)
+  }
+})
+
 test('língua desconhecida não inventa prompt', () => {
   // Vazio deixa o Whisper sem prompt, que é melhor do que um na língua errada.
   assert.equal(sttPromptFor('sv'), '')
@@ -48,6 +56,47 @@ test('língua desconhecida ainda produz um prompt utilizável', () => {
   const prompt = systemPromptFor('sv', INSTANTE)
   assert.match(prompt, /JARVIS/)
   assert.match(prompt, /2026/)
+})
+
+test('o "senhor" leva frequência e trava de repetição', () => {
+  // Sem o número, o modelo põe "senhor" em 8 respostas em 10; sem a trava de
+  // repetição, põe-no em todas as seguidas. As duas juntas dão 1–2 em 10.
+  const prompt = systemPromptFor('pt', INSTANTE)
+  assert.match(prompt, /uma resposta em cada quatro/)
+  assert.match(prompt, /nunca em duas respostas seguidas/)
+  // A proporção nos exemplos é parte da afinação, não decoração.
+  const exemplos = /Registo certo, nesta proporção: (.+)/.exec(prompt)?.[1] ?? ''
+  const total = exemplos.split('·').length
+  const comSenhor = exemplos.split('·').filter((e) => /senhor/i.test(e)).length
+  assert.ok(comSenhor > 0 && comSenhor * 3 <= total, `${comSenhor} de ${total} é proporção errada`)
+})
+
+test('a música a tocar entra no prompt, e a ausência dela não deixa buraco', () => {
+  // Vai no prompt em vez de ser ferramenta: é o que evita uma segunda ida à rede
+  // só para responder "que música é esta?".
+  const semMusica = systemPromptFor('pt', INSTANTE)
+  assert.doesNotMatch(semMusica, /No Spotify/)
+
+  const comMusica = systemPromptFor('pt', INSTANTE, {
+    nome: 'Furioso Oceano',
+    artista: 'Jhonas Serra',
+    pausado: false
+  })
+  assert.match(comMusica, /Furioso Oceano/)
+  assert.match(comMusica, /Jhonas Serra/)
+  assert.doesNotMatch(comMusica, /em pausa/)
+
+  assert.match(
+    systemPromptFor('pt', INSTANTE, { nome: 'X', artista: 'Y', pausado: true }),
+    /em pausa/
+  )
+})
+
+test('o prompt manda chamar todas as ferramentas de uma vez', () => {
+  // Sem esta linha, "abre o Spotify e a Calculadora" dava uma chamada só em 3
+  // tentativas de 3 — o Jarvis fazia metade do pedido e confirmava tudo. Com
+  // ela, duas em 3 de 3. Falhar em silêncio é o pior modo de falha desta app.
+  assert.match(systemPromptFor('pt', INSTANTE), /TODAS as ferramentas/)
 })
 
 test('as regras que protegem a latência continuam lá', () => {

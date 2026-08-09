@@ -15,5 +15,12 @@
     <!-- Permite lançar os sidecars empacotados (whisper.cpp, fase 1). -->
     <key>com.apple.security.cs.disable-library-validation</key>
     <true/>
+
+    <!--
+      Controlar o Spotify e abrir aplicações. Sob hardened runtime, sem isto os
+      Apple Events falham com -1743 mesmo depois de o utilizador autorizar.
+    -->
+    <key>com.apple.security.automation.apple-events</key>
+    <true/>
   </dict>
 </plist>
