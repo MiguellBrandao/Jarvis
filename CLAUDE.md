@@ -35,7 +35,13 @@ npm run typecheck
 npm run build          # typecheck + bundle
 npm run check:gemini   # lista modelos e faz uma geração de teste
 npm run check:fish     # sintetiza uma frase com a voz clonada
+npm run gen:icon       # regenera build/icon.icns a partir do tema do orb
 ```
+
+O ícone da app não é um ficheiro desenhado à mão: sai do mesmo tema
+(`orb/theme.ts`, estado `idle`) e da mesma matemática do shader — fresnel a
+dominar, interior translúcido. Mudar o tema e não correr o `gen:icon` deixa o
+ícone a mentir sobre a app. A referência é `docs/orb/a-translucido/idle-dark.png`.
 
 Dois modos de diagnóstico que valem mais do que parecem:
 

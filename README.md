@@ -182,6 +182,7 @@ Premium. Ficou de fora.
 | `npm run check:fish` | Sintetiza uma frase com a tua voz e grava um mp3 |
 | `npm run setup:whisper` | Instala o STT local |
 | `npm run gen:tray` | Regenera os ícones da menu bar |
+| `npm run gen:icon` | Regenera o ícone da app a partir do tema do orb |
 
 
 ## Diagnosticar o pipeline sem microfone

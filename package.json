@@ -1,12 +1,12 @@
 {
   "name": "jarvis",
   "version": "0.1.0",
-  "description": "Jarvis \u2014 assistente de voz pessoal com orb 3D",
+  "description": "Jarvis — assistente de voz pessoal com orb 3D",
   "main": "./out/main/index.js",
-  "author": "Miguel Brand\u00e3o",
+  "author": "Miguel Brandão",
   "license": "MIT",
   "private": true,
-  "_comment_type": "Sem \"type\": \"module\" de prop\u00f3sito \u2014 o main do Electron 43 n\u00e3o exp\u00f5e named exports ESM do m\u00f3dulo 'electron', e os m\u00f3dulos nativos da fase 1 (onnxruntime-node, uiohook-napi) s\u00e3o CJS. O renderer \u00e9 bundled pelo Vite e n\u00e3o \u00e9 afetado.",
+  "_comment_type": "Sem \"type\": \"module\" de propósito — o main do Electron 43 não expõe named exports ESM do módulo 'electron', e os módulos nativos da fase 1 (onnxruntime-node, uiohook-napi) são CJS. O renderer é bundled pelo Vite e não é afetado.",
   "scripts": {
     "predev": "node scripts/copy-vad-assets.mjs",
     "dev": "electron-vite dev",
@@ -17,6 +17,7 @@
     "build:mac": "npm run build && electron-builder --mac",
     "start": "electron-vite preview",
     "gen:tray": "node scripts/generate-tray-icon.mjs",
+    "gen:icon": "node scripts/generate-app-icon.mjs",
     "setup:whisper": "bash scripts/setup-whisper.sh",
     "check:gemini": "node scripts/check-gemini.mjs",
     "check:fish": "node scripts/check-fish.mjs"
